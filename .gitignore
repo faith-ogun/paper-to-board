@@ -8,3 +8,5 @@ dist/
 .DS_Store
 firebase-debug.log*
 .claude/
+research_notes/
+reports/

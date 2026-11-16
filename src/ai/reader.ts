@@ -18,8 +18,13 @@ export type Where = 'on_device' | 'in_cloud';
 
 /** Falls back here when the device cannot read. Runs without billing on the Gemini Developer API. */
 export const CLOUD_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-/** Used when the person sends a hard drawing to the cloud on purpose. Also runs without billing. */
-export const CLOUD_READ_MODEL = 'gemini-3.8-flash';
+/** Used when the person sends a hard drawing to the cloud on purpose. The same small model as the fallback,
+    but the picture goes at full size, which is what the on-device model cannot see. Checked 16 Nov: on this
+    project without billing, gemini-3.8-flash and gemini-3.6-flash never answer (503 "deadline expired" after
+    three minutes) and gemini-3.5-flash takes about 15 s even for one word, so the lite model is the one. */
+export const CLOUD_READ_MODEL = 'gemini-3.5-flash-lite';
+/** A read that takes longer than this has failed; the SDK default is three minutes. */
+const REQUEST_OPTIONS = { timeout: 45_000 };
 
 export interface ReadResult {
   circuit: Circuit;
@@ -67,7 +72,7 @@ function hybridModel(): GenerativeModel {
       createOptions: READ_CREATE_OPTIONS,
       promptOptions: { responseConstraint: READ_JSON_SCHEMA },
     },
-  });
+  }, REQUEST_OPTIONS);
   return hybrid;
 }
 
@@ -78,7 +83,7 @@ function cloudModel(): GenerativeModel {
       model: CLOUD_READ_MODEL,
       generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema, temperature: 0.1 },
     },
-  });
+  }, REQUEST_OPTIONS);
   return cloudOnly;
 }
 

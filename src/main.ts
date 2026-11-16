@@ -11,11 +11,13 @@ import { boardSVG } from './ui/board';
 import { $, q, esc, toast, reducedMotion } from './ui/dom';
 import { say, canSpeak, stopSpeaking } from './ui/speech';
 import { fileToJpeg } from './ui/image';
-import { deviceStatus, inFrame, type DeviceStatus } from './ai/device';
+import { deviceStatus, inFrame, warmDevice, type DeviceStatus } from './ai/device';
 import { sameCircuit } from './ai/reading';
 import { readDrawing, prepareDeviceModel, type ReadResult } from './ai/reader';
 import { explain, LANG_NAME } from './ai/explainer';
 import { appCheckMode } from './firebase';
+import { SketchView, type Tool } from './ui/sketch';
+import { LiveLoop, emptyTally, count, type Tally } from './live';
 
 /* An origin trial token for the Prompt API, if the deployed origin needs one. It has to be in the page
    before anything looks for window.LanguageModel. */
@@ -23,15 +25,18 @@ const otToken = import.meta.env.VITE_ORIGIN_TRIAL_TOKEN;
 if (otToken) { const m = document.createElement('meta'); m.httpEquiv = 'origin-trial'; m.content = otToken; document.head.appendChild(m); }
 
 /* ───────── state ───────── */
-interface SourceInfo { kind: 'example' | 'device' | 'cloud' | 'link' | 'typed'; ms?: number; model?: string; match?: boolean; edited?: boolean }
+interface SourceInfo { kind: 'example' | 'device' | 'cloud' | 'link' | 'typed' | 'blank'; ms?: number; model?: string; match?: boolean; edited?: boolean; live?: boolean }
+type Mode = 'draw' | 'photo';
 interface State {
   c: Circuit; src: SourceInfo; step: number; sel: number; showAll: boolean; speak: boolean;
   ex: Example | null; plan: Plan; verdict: Verdict; photo: Blob | null; device: DeviceStatus; deviceText: boolean;
+  mode: Mode; tally: Tally;
 }
 const EMPTY = (): Circuit => ({ volts: 9, chain: [] });
 const state: State = {
-  c: EMPTY(), src: { kind: 'typed' }, step: 0, sel: -1, showAll: false, speak: false,
+  c: EMPTY(), src: { kind: 'blank' }, step: 0, sel: -1, showAll: false, speak: false,
   ex: null, plan: place(EMPTY()), verdict: check(EMPTY()), photo: null, device: 'no-api', deviceText: false,
+  mode: 'draw', tally: emptyTally(),
 };
 
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -65,9 +70,10 @@ function afterEngine(): void {
   const box = $('#deviceBox');
   box.hidden = d !== 'downloadable';
   if (d === 'downloadable') {
-    box.innerHTML = '<p><b>Chrome can read drawings on this computer</b> once its model is downloaded (about 4 GB, once). Until then, drawings go to Gemini in the cloud.</p><button class="btn primary small" id="dlBtn" type="button">Download the on-device model</button>';
+    box.innerHTML = '<p><b>Chrome can read drawings on this computer</b> once its model is downloaded (about 4 GB, once). That is what makes live reading as you draw possible. Until then, drawings go to Gemini in the cloud when you ask.</p><button class="btn primary small" id="dlBtn" type="button">Download the on-device model</button>';
     $('#dlBtn').addEventListener('click', () => void downloadDeviceModel());
   }
+  renderLiveIdle(); renderTally();
 }
 async function downloadDeviceModel(): Promise<void> {
   const b = q<HTMLButtonElement>('#dlBtn');
@@ -80,6 +86,18 @@ async function detectEngine(): Promise<void> {
   state.device = await deviceStatus();
   state.deviceText = state.device === 'unavailable' && (await deviceStatus({ expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] })) === 'available';
   renderEngine(); afterEngine();
+  if (state.device !== 'available') return;
+  // Load the model now, while the person is still choosing a photo, so the first read is not slow.
+  $('#engineDot').className = 'dot wait'; $('#engineText').textContent = 'Loading the on-device model into memory';
+  const t0 = performance.now();
+  try {
+    await warmDevice();
+    if (import.meta.env.DEV) console.debug('[device] warm in', Math.round(performance.now() - t0), 'ms');
+  } catch (e) { console.warn('[device] warm-up did not finish', e); }
+  renderEngine();
+  // The model is here and warm: anything already on the paper can be read now, and every pause after.
+  live.setEnabled(liveAuto());
+  if (!sketch.model.blank && liveAuto()) live.rerun(sketch.model.version);
 }
 
 /* ───────── rendering ───────── */
@@ -111,9 +129,10 @@ function renderSource(): void {
   const matchNote = s.match === true ? ' · same as the drawing' : s.match === false ? ' · differs from the drawing' : '';
   let h = '';
   switch (s.kind) {
+    case 'blank': h = '<span class="dot"></span>Nothing read yet'; break;
     case 'example': h = '<span class="dot"></span>Prepared reading'; break;
-    case 'device': h = '<span class="dot dev"></span>Read on this computer in ' + num((s.ms ?? 0) / 1000, 1) + ' s' + matchNote; break;
-    case 'cloud': h = '<span class="dot cloud"></span>Read by Gemini in the cloud (' + esc(s.model ?? '') + ') in ' + num((s.ms ?? 0) / 1000, 1) + ' s' + matchNote; break;
+    case 'device': h = '<span class="dot dev"></span>' + (s.live ? 'Your sketch, read on this computer in ' : 'Read on this computer in ') + num((s.ms ?? 0) / 1000, 1) + ' s' + matchNote; break;
+    case 'cloud': h = '<span class="dot cloud"></span>' + (s.live ? 'Your sketch, read by Gemini in the cloud (' : 'Read by Gemini in the cloud (') + esc(s.model ?? '') + ') in ' + num((s.ms ?? 0) / 1000, 1) + ' s' + matchNote; break;
     case 'link': h = '<span class="dot"></span>From a shared link: nothing was uploaded'; break;
     case 'typed': h = '<span class="dot code"></span>Typed in by hand'; break;
   }
@@ -179,6 +198,7 @@ function renderEditor(): void {
 }
 
 function renderVerdict(v: Verdict): void {
+  if (v.level === 'wait' && state.mode === 'draw') v = { ...v, title: 'Waiting for your drawing', detail: 'Draw the battery (two plates, the longer one is +), then the parts along the loop: a zigzag for a resistor, a triangle with a bar for an LED. Write values beside them. The check runs after every pause.' };
   const el = $('#verdict'), word = v.word ?? { go: 'GO', stop: 'STOP', warn: 'CHECK', wait: 'WAITING' }[v.level];
   el.className = 'verdict ' + v.level;
   let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + word + '</span><span class="v-title">' + esc(v.title) + '</span></div>';
@@ -199,13 +219,13 @@ function renderBoard(): void {
   const svg = $('#board');
   svg.setAttribute('viewBox', r.viewBox); svg.innerHTML = r.inner; svg.setAttribute('aria-label', r.label);
   $('#lock').hidden = !locked;
-  if (locked) $('#lock b').textContent = v.level === 'wait' ? 'Add the parts first' : 'Fix the drawing first';
+  if (locked) $('#lock b').textContent = v.level === 'wait' ? (state.mode === 'draw' ? 'Draw the circuit first' : 'Add the parts first') : 'Fix the drawing first';
 }
 
 function renderSteps(): void {
   const plan = state.plan, c = state.c, v = state.verdict, locked = v.level === 'stop' || v.level === 'wait', n = plan.items.length;
   $('#stepCount').textContent = locked ? 'Not yet' : 'Step ' + (state.step + 1) + ' of ' + n;
-  $('#stepText').innerHTML = locked ? (v.level === 'wait' ? 'Add the parts from your drawing above, and the steps appear here.' : 'The safety check found a problem with the drawing. Fix it above and the steps appear here.') : stepHTML(plan.items[state.step], c);
+  $('#stepText').innerHTML = locked ? (v.level === 'wait' ? (state.mode === 'draw' ? 'Draw the circuit on the paper. The steps appear here as the model reads it.' : 'Add the parts from your drawing above, and the steps appear here.') : 'The safety check found a problem with the drawing. Fix it above and the steps appear here.') : stepHTML(plan.items[state.step], c);
   $<HTMLButtonElement>('#prev').disabled = locked || state.step === 0;
   $<HTMLButtonElement>('#next').disabled = locked || state.step >= n - 1;
   $('#next').textContent = state.step >= n - 2 && !locked ? 'Last step' : 'Next step';
@@ -333,7 +353,120 @@ async function explainIt(): Promise<void> {
   finally { b.disabled = false; }
 }
 
+/* ───────── the live canvas ───────── */
+/* Draw, pause, and the sketch is read; the board rebuilds itself. Reads start on their own only when the
+   on-device model is there, because only then are they free, private and quick enough to repeat after
+   every pause. Without it, the sketch is read when the person asks, and that read goes to the cloud. */
+const EXPORT_PX = Math.min(2000, Math.max(256, Number(new URLSearchParams(location.search).get('px')) || 1000));
+const paper = $('#paper');
+const sketch = new SketchView($<HTMLCanvasElement>('#sketch'), $<HTMLInputElement>('#labelIn'));
+const liveAuto = (): boolean => state.mode === 'draw' && state.device === 'available' && !document.hidden;
+
+function strip(cls: string, text: string): void { $('#liveText').innerHTML = '<span class="dot ' + cls + '"></span>' + text; }
+function renderTally(): void {
+  const t = state.tally;
+  $('#tally').innerHTML = '<span>' + t.device + (t.device === 1 ? ' read' : ' reads') + ' on this computer</span><span>' + t.cloud + ' in the cloud</span>' + (t.lastMs ? '<span>last ' + num(t.lastMs / 1000, 1) + ' s</span>' : '');
+  $('#liveCloud').hidden = sketch.model.blank;
+}
+/** What the strip says while the paper is blank: it depends on whether the on-device model is there. */
+function renderLiveIdle(): void {
+  if (!sketch.model.blank) return;
+  switch (state.device) {
+    case 'available': strip('dev', 'Draw the battery and the loop. After each pause the model on this computer reads the sketch and the board rebuilds itself.'); break;
+    case 'downloadable': strip('wait', 'Download the on-device model above for live reading. Until then, draw, then press Read it in the cloud.'); break;
+    case 'downloading': strip('wait', 'Live reading starts when the model has downloaded. Until then, draw, then press Read it in the cloud.'); break;
+    default: strip('cloud', 'No on-device model in this browser, so the sketch is read when you ask, by Gemini in the cloud through Firebase.');
+  }
+}
+function applyLive(r: ReadResult, version: number): void {
+  state.tally = count(state.tally, r.source, r.ms);
+  const changed = !sameCircuit(r.circuit, state.c);
+  if (changed) setCircuit(r.circuit, { ...sourceOf(r), live: true });
+  else { state.src = { ...sourceOf(r), live: true }; renderSource(); }
+  const where = (r.source === 'on_device' ? 'on this computer' : 'in the cloud') + ' in ' + num(r.ms / 1000, 1) + ' s';
+  let t = !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
+    : changed ? 'Board rebuilt from a read ' + where + '.' : 'Read ' + where + ': the same circuit.';
+  if (r.branches) t += ' It saw a split in the wire, or a part it does not know.';
+  if (r.unsure) t += ' It was not sure of this reading.';
+  if (version !== sketch.model.version && liveAuto()) t += ' Reading again.';
+  strip(r.source === 'on_device' ? 'dev' : 'cloud', t);
+  renderTally();
+}
+const live = new LiveLoop<ReadResult>({
+  settleMs: 900, minGapMs: 400, busy: () => sketch.drawing,
+  run: async () => readDrawing(await sketch.toPng(EXPORT_PX), 'auto'),
+  onStart: () => { paper.classList.add('reading'); strip('live dev', 'Reading your sketch on this computer'); },
+  onDone: (r, v) => { paper.classList.remove('reading'); applyLive(r, v); },
+  onError: (e) => {
+    paper.classList.remove('reading');
+    state.tally = { ...state.tally, failed: state.tally.failed + 1 };
+    strip('cloud', 'The model stopped: ' + esc(friendly(e)) + ' It tries again after your next stroke.');
+  },
+});
+sketch.onChange = (v) => {
+  if (sketch.model.blank) {
+    live.drop();
+    if (state.src.kind !== 'blank') setCircuit(EMPTY(), { kind: 'blank' });
+    renderLiveIdle(); renderTally();
+    return;
+  }
+  if (liveAuto()) { live.touch(v); if (!live.isRunning) strip('wait', 'Reads when you pause'); }
+  else if (state.device === 'downloadable' || state.device === 'downloading') strip('wait', 'Live reading needs the on-device model. Press Read it in the cloud to have Gemini read this sketch now.');
+  else strip('cloud', 'Press Read it in the cloud when you want this sketch read. Without an on-device model every read is a cloud call, so the page waits for you.');
+  renderTally();
+};
+async function liveCloudRead(): Promise<void> {
+  if (sketch.model.blank) return;
+  const b = $<HTMLButtonElement>('#liveCloud');
+  b.disabled = true; paper.classList.add('reading'); strip('live cloud', 'Gemini in the cloud is reading your sketch');
+  try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX), 'cloud'), sketch.model.version); }
+  catch (e) { strip('cloud', 'The cloud read stopped: ' + esc(friendly(e))); }
+  finally { b.disabled = false; paper.classList.remove('reading'); }
+}
+function setMode(m: Mode): void {
+  state.mode = m;
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  $('#photoPick').hidden = m !== 'photo'; $('#drawNote').hidden = m !== 'draw'; $('#sketchCard').hidden = m !== 'draw';
+  if (m === 'draw') {
+    $('#sheet').hidden = true; handoff('');
+    if (sketch.model.blank) {
+      if (state.src.kind !== 'blank') setCircuit(EMPTY(), { kind: 'blank' });
+      else { $('#work').hidden = false; $('#more').hidden = false; render(); }
+    }
+    live.setEnabled(liveAuto());
+    if (!sketch.model.blank && liveAuto()) live.rerun(sketch.model.version);
+    renderLiveIdle();
+  } else {
+    live.setEnabled(false);
+    $('#sheet').hidden = !(state.ex || state.photo);
+    const shown = state.src.kind !== 'blank';
+    $('#work').hidden = !shown; $('#more').hidden = !shown;
+    if (shown) render();
+  }
+  renderTally();
+}
+
 /* ───────── wiring up ───────── */
+/* The hero: the biro example and its finished board, so the promise is visible before anything is drawn. */
+{
+  const ex = EXAMPLES[0], plan = place(ex), r = boardSVG(plan, ex, -1, true, false);
+  $('#heroSketch').innerHTML = drawingSVG(ex);
+  const svg = $('#heroBoard'); svg.setAttribute('viewBox', r.viewBox); svg.innerHTML = r.inner;
+}
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode === 'photo' ? 'photo' : 'draw'); });
+const toolBtns = document.querySelectorAll<HTMLButtonElement>('[data-tool]');
+toolBtns.forEach((b) => {
+  b.onclick = () => {
+    const t = (b.dataset.tool ?? 'pen') as Tool;
+    sketch.setTool(t);
+    toolBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    (['pen', 'label', 'erase'] as Tool[]).forEach((k) => paper.classList.toggle(k, k === t));
+  };
+});
+$('#undo').onclick = () => sketch.undo();
+$('#clearSketch').onclick = () => sketch.clear();
+$('#liveCloud').onclick = () => void liveCloudRead();
+document.addEventListener('visibilitychange', () => live.setEnabled(liveAuto()));
 const exWrap = $('#examples');
 EXAMPLES.forEach((ex) => {
   const b = document.createElement('button');
@@ -364,6 +497,7 @@ if (!canSpeak()) sp.hidden = true;
 sp.onclick = () => { state.speak = !state.speak; sp.setAttribute('aria-pressed', String(state.speak)); if (state.speak) renderSteps(); else stopSpeaking(); };
 document.addEventListener('keydown', (e) => {
   if ($('#work').hidden || /input|select|textarea/i.test((e.target as HTMLElement).tagName)) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && state.mode === 'draw') { e.preventDefault(); sketch.undo(); return; }
   if (e.key === 'ArrowRight') go(state.step + 1);
   if (e.key === 'ArrowLeft') go(state.step - 1);
 });
@@ -377,12 +511,15 @@ $('#testAll').onclick = () => void testAll();
 $('#explainBtn').onclick = () => void explainIt();
 $('#appCheck').textContent = appCheckMode === 'debug' ? 'App Check: debug token.' : appCheckMode === 'recaptcha' ? 'App Check: reCAPTCHA Enterprise.' : 'App Check: no provider on this origin.';
 
-function loadFromHash(): void {
+function loadFromHash(): boolean {
   const m = location.hash.match(/^#c=([A-Za-z0-9_-]+)/);
-  if (!m) return;
+  if (!m) return false;
   const c = decode(m[1]);
-  if (c) { $('#sheet').hidden = true; state.ex = null; state.photo = null; handoff(''); setCircuit(c, { kind: 'link' }); }
+  if (!c) return false;
+  setMode('photo');
+  $('#sheet').hidden = true; state.ex = null; state.photo = null; handoff(''); setCircuit(c, { kind: 'link' });
+  return true;
 }
-window.addEventListener('hashchange', loadFromHash);
+window.addEventListener('hashchange', () => { loadFromHash(); });
 void detectEngine();
-loadFromHash();
+if (!loadFromHash()) setMode('draw');

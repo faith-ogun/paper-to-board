@@ -25,7 +25,7 @@ function itemSVG(it: PlanItem, c: Circuit): string {
   if (it.t === 'battery') {
     const v = esc(num(c.volts, 1) + 'V');
     return '<path d="M26 176C26 112 66 46 ' + colX(1) + ' 46" fill="none" stroke="#d62828" stroke-width="3.2" stroke-linecap="round"/><path d="M50 176C50 124 78 66 ' + colX(1) + ' 66" fill="none" stroke="#22262c" stroke-width="3.2" stroke-linecap="round"/>' +
-      '<rect x="18" y="171" width="14" height="9" rx="2" fill="#c8ccd2"/><rect x="42" y="171" width="14" height="9" rx="2" fill="#c8ccd2"/><rect x="12" y="179" width="50" height="88" rx="7" fill="#26303f"/><rect x="12" y="200" width="50" height="22" fill="#facc2e"/><text x="37" y="216" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="14" fill="#0a0a0a">' + v + '</text><text x="25" y="196" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="12" fill="#fff">+</text>';
+      '<rect x="18" y="171" width="14" height="9" rx="2" fill="#c8ccd2"/><rect x="42" y="171" width="14" height="9" rx="2" fill="#c8ccd2"/><rect x="12" y="179" width="50" height="88" rx="7" fill="#26303f"/><rect x="12" y="200" width="50" height="22" fill="#e8e3d3"/><text x="37" y="216" text-anchor="middle" font-family="Figtree,Arial,sans-serif" font-weight="900" font-size="14" fill="#0a0a0a">' + v + '</text><text x="25" y="196" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="12" fill="#fff">+</text>';
   }
   const y = ROWY[it.row], x1 = colX(it.c1), x2 = colX(it.c2), xm = (x1 + x2) / 2;
   if (it.t === 'resistor') {
@@ -57,7 +57,7 @@ function highlight(it: PlanItem): { under: string; over: string } {
     box = [x1 - 16, y - 18, x2 - x1 + 32, 36];
     marks = x2 - x1 < 50 ? tag((x1 + x2) / 2, y + 28, it.row + it.c1 + ' · ' + it.row + it.c2) : ring(x1, y) + ring(x2, y) + tag(x1, y + 24, it.row + it.c1) + tag(x2, y + 24, it.row + it.c2);
   }
-  return { under: '<rect class="hl" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" rx="9" fill="#facc2e"/>', over: marks };
+  return { under: '<rect class="hl" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" rx="9" fill="#b7c6f3"/>', over: marks };
 }
 
 export interface BoardRender { inner: string; viewBox: string; label: string }

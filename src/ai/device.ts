@@ -33,3 +33,17 @@ export async function deviceStatus(opts: LanguageModelCreateOptions = READ_CREAT
   if (!hasPromptApi()) return 'no-api';
   try { return await window.LanguageModel!.availability(opts); } catch { return 'unavailable'; }
 }
+
+let warmSession: unknown = null;
+
+/**
+ * Loads the on-device model into memory before the first photo arrives. Chrome unloads Gemini Nano
+ * when nothing holds a session, and loading it again costs ten seconds or more on the next read, so
+ * this holds one session for the life of the page. Only runs when the model is already downloaded.
+ */
+export async function warmDevice(): Promise<boolean> {
+  if (warmSession) return true;
+  if ((await deviceStatus()) !== 'available') return false;
+  warmSession = await window.LanguageModel!.create(READ_CREATE_OPTIONS);
+  return true;
+}
