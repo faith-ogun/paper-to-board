@@ -11,13 +11,15 @@ import { boardSVG } from './ui/board';
 import { $, q, esc, toast, reducedMotion } from './ui/dom';
 import { say, canSpeak, stopSpeaking } from './ui/speech';
 import { fileToJpeg } from './ui/image';
-import { deviceStatus, inFrame, warmDevice, type DeviceStatus } from './ai/device';
+import { deviceStatus, warmDevice, type DeviceStatus } from './ai/device';
 import { sameCircuit } from './ai/reading';
 import { readDrawing, prepareDeviceModel, type ReadResult } from './ai/reader';
 import { explain, LANG_NAME } from './ai/explainer';
 import { appCheckMode } from './firebase';
 import { SketchView, type Tool } from './ui/sketch';
 import { LiveLoop, emptyTally, count, type Tally } from './live';
+import { msgOf, friendly } from './ai/errors';
+import { paintEngine } from './ui/engine';
 
 /* An origin trial token for the Prompt API, if the deployed origin needs one. It has to be in the page
    before anything looks for window.LanguageModel. */
@@ -39,34 +41,13 @@ const state: State = {
   mode: 'draw', tally: emptyTally(),
 };
 
-const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-/** Model errors, with the one line Faith needs when it is a setup problem rather than the model. */
-function friendly(e: unknown): string {
-  const m = msgOf(e);
-  if (/app ?check|\b40[13]\b|PERMISSION_DENIED|unauthenticated/i.test(m)) return m + ' App Check refused this browser. On localhost, register the debug token printed in the console under App Check in the Firebase console.';
-  if (/not been used|SERVICE_DISABLED|API_NOT_ENABLED|not enabled|does not have required permission|serviceusage/i.test(m)) return m + ' Finish the Firebase AI Logic setup in the Firebase console: the AI Logic service agent needs its role on the project.';
-  if (/quota|\b429\b|RESOURCE_EXHAUSTED/i.test(m)) return m + ' The free quota is used up for the moment; try again in a minute.';
-  return m;
-}
-
 /* ───────── the on-device model: is it there? ───────── */
-function renderEngine(progress?: number): void {
-  const dot = $('#engineDot'), txt = $('#engineText');
-  const set = (cls: string, t: string): void => { dot.className = 'dot ' + cls; txt.textContent = t; };
-  switch (state.device) {
-    case 'available': set('dev', 'On-device model ready: drawings stay on this computer'); break;
-    case 'downloading': set('wait', progress != null ? 'Downloading the on-device model: ' + Math.round(progress * 100) + '%' : 'On-device model downloading: the cloud reads until it is done'); break;
-    case 'downloadable': set('wait', 'On-device model not downloaded: the cloud reads for now'); break;
-    case 'unavailable': set('cloud', state.deviceText ? 'This Chrome\'s on-device model cannot read pictures: the cloud reads drawings' : 'This computer cannot run the on-device model: the cloud reads drawings'); break;
-    default: set('cloud', inFrame() ? 'On-device model blocked in this embedded view: the cloud reads drawings' : 'No on-device model in this browser: the cloud reads drawings');
-  }
-}
+function renderEngine(progress?: number): void { paintEngine(state.device, { progress, textOnly: state.deviceText }); }
 function afterEngine(): void {
   const d = state.device;
   $('#dropNote').textContent = d === 'available' ? 'JPEG or PNG. It is read on this computer and never uploaded.'
     : d === 'downloadable' || d === 'downloading' ? 'JPEG or PNG. Until the on-device model is downloaded, Gemini in the cloud reads it through Firebase.'
     : 'JPEG or PNG. This browser has no on-device model, so Gemini in the cloud reads it through Firebase.';
-  $('#testBox').hidden = d !== 'available';
   const box = $('#deviceBox');
   box.hidden = d !== 'downloadable';
   if (d === 'downloadable') {
@@ -325,22 +306,6 @@ async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
   } finally { scanning(false); }
 }
 
-async function testAll(): Promise<void> {
-  const b = $<HTMLButtonElement>('#testAll'), out = $('#testOut');
-  b.disabled = true; b.textContent = 'Reading';
-  const rows: [string, boolean, number, string, string][] = []; let ok = 0;
-  for (const ex of EXAMPLES) {
-    try {
-      const r = await readDrawing(await svgToPngBlob(drawingSVG(ex)), 'auto'), m = sameCircuit(r.circuit, ex);
-      if (m) ok++;
-      rows.push([ex.title, m, r.ms, m ? 'as drawn' : describe(r.circuit), r.source === 'on_device' ? 'this computer' : 'cloud']);
-    } catch (e) { rows.push([ex.title, false, 0, 'error: ' + friendly(e), '']); }
-    out.innerHTML = '<table><thead><tr><th>Drawing</th><th>Right?</th><th>Time</th><th>Where</th><th>What it read</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + esc(r[0]) + '</td><td class="' + (r[1] ? 'ok-y">Yes' : 'ok-n">No') + '</td><td class="n">' + num(r[2] / 1000, 1) + ' s</td><td>' + esc(r[4]) + '</td><td>' + esc(r[3]) + '</td></tr>').join('') + '</tbody></table>';
-  }
-  out.insertAdjacentHTML('afterbegin', '<p><b>' + ok + ' of ' + EXAMPLES.length + ' read correctly.</b></p>');
-  b.disabled = false; b.textContent = 'Read all four examples again';
-}
-
 async function explainIt(): Promise<void> {
   const lang = $<HTMLSelectElement>('#lang').value, out = $('#explainOut'), b = $<HTMLButtonElement>('#explainBtn'), src = $('#explainSrc'), v = state.verdict;
   out.textContent = ''; src.textContent = ''; b.disabled = true;
@@ -380,6 +345,13 @@ function renderLiveIdle(): void {
 }
 function applyLive(r: ReadResult, version: number): void {
   state.tally = count(state.tally, r.source, r.ms);
+  // A read of a sketch that has changed since it was exported is a read of a half-drawn circuit. The
+  // loop is already about to read the newer one, so count this read and wait for that.
+  if (version !== sketch.model.version && liveAuto()) {
+    strip(r.source === 'on_device' ? 'dev' : 'cloud', 'Read ' + (r.source === 'on_device' ? 'on this computer' : 'in the cloud') + ' in ' + num(r.ms / 1000, 1) + ' s, but you kept drawing. Reading again.');
+    renderTally();
+    return;
+  }
   const changed = !sameCircuit(r.circuit, state.c);
   if (changed) setCircuit(r.circuit, { ...sourceOf(r), live: true });
   else { state.src = { ...sourceOf(r), live: true }; renderSource(); }
@@ -388,7 +360,6 @@ function applyLive(r: ReadResult, version: number): void {
     : changed ? 'Board rebuilt from a read ' + where + '.' : 'Read ' + where + ': the same circuit.';
   if (r.branches) t += ' It saw a split in the wire, or a part it does not know.';
   if (r.unsure) t += ' It was not sure of this reading.';
-  if (version !== sketch.model.version && liveAuto()) t += ' Reading again.';
   strip(r.source === 'on_device' ? 'dev' : 'cloud', t);
   renderTally();
 }
@@ -427,6 +398,8 @@ function setMode(m: Mode): void {
   state.mode = m;
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   $('#photoPick').hidden = m !== 'photo'; $('#drawNote').hidden = m !== 'draw'; $('#sketchCard').hidden = m !== 'draw';
+  // On the paper, parts are added by drawing them; the add buttons are for photos and typing.
+  $('#addrow').hidden = m === 'draw';
   if (m === 'draw') {
     $('#sheet').hidden = true; handoff('');
     if (sketch.model.blank) {
@@ -507,7 +480,6 @@ $('#copyLink').onclick = async () => {
   catch { $('#shareNote').textContent = link; toast('Copy the link shown below the buttons.'); }
 };
 $('#printBtn').onclick = () => { const was = state.showAll; state.showAll = true; renderBoard(); window.print(); state.showAll = was; renderBoard(); };
-$('#testAll').onclick = () => void testAll();
 $('#explainBtn').onclick = () => void explainIt();
 $('#appCheck').textContent = appCheckMode === 'debug' ? 'App Check: debug token.' : appCheckMode === 'recaptcha' ? 'App Check: reCAPTCHA Enterprise.' : 'App Check: no provider on this origin.';
 

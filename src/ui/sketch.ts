@@ -8,9 +8,10 @@ export type Tool = 'pen' | 'label' | 'erase';
 
 /** Biro blue, the same ink as the biro example. Thick, so the model still sees it after Chrome shrinks the picture. */
 export const INK = '#1f3c9e';
-const PEN_W = 6;
+const PEN_W = 7;
 const ERASE_W = 44;
-const LABEL_PX = 50;
+// Big, because Chrome shrinks every picture to one size before the model sees it, and small digits go first.
+const LABEL_PX = 66;
 const LABEL_FONT = "'Caveat', 'Comic Sans MS', cursive";
 
 const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

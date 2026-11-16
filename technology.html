@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Technology: Paper to Board</title>
+<meta name="description" content="How Paper to Board splits the work between the model built into Chrome, plain code and the cloud, through Firebase AI Logic in hybrid mode.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1f3c9e">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#1f3c9e"/><path d="M7 16h4l2-5 3 10 3-10 3 10 2-5h4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Paper to Board</b></a>
+  <span class="topright"><a class="navlink" href="/">Back to the paper</a><span class="engine" id="engine" role="status"><span class="dot" id="engineDot"></span><span id="engineText">Checking this browser</span></span></span>
+</header>
+
+<main class="wrap tech">
+  <section class="how">
+    <p class="eyebrow">Technology</p>
+    <h1>How the work is split</h1>
+    <p class="lead">The small AI model inside Chrome does the reading, because it is free, private and quick enough to run again after every pause of the pen. Plain code does everything that has a right answer. The cloud is only for what the small model cannot manage. One Firebase AI Logic call covers both, and the page always says which one answered.</p>
+    <div class="split">
+      <div><h3><span class="dot dev"></span>On this computer</h3><p>Gemini Nano, the model built into Chrome, turns the sketch or photo into a list of parts in order, again after every pause while you draw. It also explains the circuit in your language, when it knows that language. Nothing leaves the computer and nothing is paid for.</p></div>
+      <div><h3><span class="dot code"></span>Plain code</h3><p>Ohm's law decides whether the circuit is safe. Code places every part on the board, writes the steps, the parts list and the share link. The AI never says yes or no to a circuit.</p></div>
+      <div><h3><span class="dot cloud"></span>The cloud, only when needed</h3><p>Gemini in the cloud, through Firebase AI Logic, reads drawings the small model cannot (branches, chips, unclear photos) and anything when the device has no model. Live reading as you draw stays on the device; without one, the sketch is read when you ask. No key sits in the page: Firebase App Check vouches for it.</p></div>
+    </div>
+  </section>
+
+  <section class="facts">
+    <div class="card">
+      <h2 class="sec">One call, two places</h2>
+      <p>The page asks Firebase AI Logic for a reading in <span class="mono">PREFER_ON_DEVICE</span> mode. When Chrome's model is present and downloaded, the picture goes to it and never leaves the computer. When it is not, the same call goes to <span class="mono" id="cloudModel"></span> in the cloud. The answer carries where it came from, and every reading on the page is labelled with it.</p>
+    </div>
+    <div class="card">
+      <h2 class="sec">What the model may and may not do</h2>
+      <p>The model reads: it turns a picture into a list of parts, values and directions as structured JSON, against a schema. It does not check, place or decide. Ohm's law, the E12 resistor series, the breadboard rows and the steps are plain TypeScript with tests, so the same drawing always gives the same board.</p>
+    </div>
+    <div class="card">
+      <h2 class="sec">Why live reading stays on the device</h2>
+      <p>While you draw, the sketch is read after every pause, one read at a time. That is only sensible when a read is free, private and takes a few seconds, which is true of the model on the computer and not of a cloud call. Without an on-device model the page reads when you press the button instead, so the cloud is never called in a loop.</p>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2 class="sec">Test the on-device model</h2>
+    <div class="testbox" id="testBox" hidden>
+      <p><b>Your on-device model is ready.</b> Read the four example drawings on this computer and see how it does. The real test is a photo of real paper on the main page.</p>
+      <button class="btn primary" id="testAll" type="button">Read all four examples on this computer</button>
+      <div class="testout" id="testOut"></div>
+    </div>
+    <p class="mode-note" id="testNote">This browser has no on-device model, so the test is not available here. It runs in Chrome with the built-in model; on any other browser the main page reads through the cloud instead.</p>
+  </section>
+
+  <footer>
+    <span>Built for #BuildHybridAI 2026 with Firebase AI Logic. <a href="/">Back to the paper.</a></span>
+    <span class="foot-meta" id="appCheck"></span>
+  </footer>
+</main>
+<script type="module" src="/src/technology.ts"></script>
+</body>
+</html>

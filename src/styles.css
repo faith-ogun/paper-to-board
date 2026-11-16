@@ -1,8 +1,7 @@
 /* Paper to Board's own look (16 Nov): biro-blue ink on paper. Figtree in sentence case with a heavy
    display heading, a deep "biro" blue for everything the app does on this computer, teal for the cloud,
    cream paper behind white cards, soft shadows. The breadboard and the drawings are physical objects
-   and keep their real colours in both themes. Nothing here is an earlier project's: no gold, no Nunito, no press
-   shadows, no mascot. */
+   and keep their real colours in both themes. */
 :root {
   --bg:#f6f5ef; --surface:#ffffff; --fg:#171a21; --soft:#4b5160; --muted:#747b8a; --line:#dcd9ce; --cream:#efede5; --on-ink:#ffffff;
   --blue:#1f3c9e; --blue-deep:#16307f; --blue-soft:#e8edfb; --blue-text:#1a3489; --on-blue:#ffffff;
@@ -276,3 +275,33 @@ footer a { color: var(--fg); font-weight: 800; }
   .sheet { transform: none; box-shadow: none; max-width: 60%; }
   body { background: #fff; color: #000; }
 }
+
+/* Fewer buttons (16 Nov): icon buttons, the step list folded, the Technology page. */
+.topright { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
+.navlink { font-weight: 800; font-size: 14px; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.navlink:hover { color: var(--blue-text); text-decoration: underline; text-underline-offset: 3px; }
+.btn.icon { width: 38px; height: 38px; padding: 0; }
+.btn.small.icon { width: 32px; height: 32px; }
+.btn.icon svg { width: 18px; height: 18px; }
+.btn.small.icon svg { width: 16px; height: 16px; }
+.card-head .acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.all-steps { margin-top: 14px; }
+.all-steps summary { cursor: pointer; font-size: 13px; font-weight: 800; color: var(--soft); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.all-steps summary::-webkit-details-marker { display: none; }
+.all-steps summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.all-steps[open] summary::before { transform: rotate(45deg); }
+.all-steps .step-list { margin-top: 10px; }
+.more { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+@media (max-width: 940px) { .more { grid-template-columns: minmax(0, 1fr); } }
+.lang { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; color: var(--soft); }
+.lang select { border: 0; background: transparent; padding: 4px 2px; font-size: 13.5px; font-weight: 800; color: var(--blue-text); cursor: pointer; }
+.tech .how { margin-top: 36px; }
+.eyebrow { margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-text); }
+.tech h1 { font-weight: 900; font-size: clamp(36px, 5vw, 56px); line-height: 1; letter-spacing: -.035em; margin: 0; }
+.tech .lead { margin: 14px 0 0; font-size: 18px; color: var(--soft); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 28px; }
+@media (max-width: 860px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+.facts .sec { margin-bottom: 10px; }
+.facts p { margin: 0; font-size: 15px; color: var(--soft); }
+.mono { font-family: var(--mono); font-size: .9em; background: var(--blue-soft); color: var(--blue-text); padding: 1px 6px; border-radius: 6px; }
+.tech .testbox { margin-top: 14px; }

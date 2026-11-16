@@ -14,7 +14,7 @@
 <body>
 <header class="top">
   <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#1f3c9e"/><path d="M7 16h4l2-5 3 10 3-10 3 10 2-5h4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Paper to Board</b></a>
-  <span class="engine" id="engine" role="status"><span class="dot" id="engineDot"></span><span id="engineText">Checking this browser</span></span>
+  <span class="topright"><a class="navlink" href="/technology.html">Technology</a><span class="engine" id="engine" role="status"><span class="dot" id="engineDot"></span><span id="engineText">Checking this browser</span></span></span>
 </header>
 
 <main class="wrap">
@@ -62,8 +62,8 @@
           <button class="btn small" type="button" data-tool="label" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7V4h14v3M12 4v16M9 20h6"/></svg>Label</button>
           <button class="btn small" type="button" data-tool="erase" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 15.5l9-9 6 6-5.5 5.5H8z"/><path d="M8 20h13"/></svg>Rubber</button>
           <span class="sp"></span>
-          <button class="btn small" type="button" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
-          <button class="btn small" type="button" id="clearSketch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Clear</button>
+          <button class="btn small icon" type="button" id="undo" aria-label="Undo the last stroke" title="Undo (Ctrl or Cmd+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+          <button class="btn small icon" type="button" id="clearSketch" aria-label="Clear the paper" title="Clear the paper"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         </div>
         <div class="paper pen" id="paper">
           <canvas id="sketch" aria-label="Drawing paper. Draw the circuit here."></canvas>
@@ -85,13 +85,13 @@
           <button class="btn small" type="button" data-add="button">+ Push button</button>
         </div>
         <div class="handoff" id="handoff" hidden></div>
-        <p class="hint">Misread something? Tap a part to fix it. The check runs again as you edit. On the paper, your next stroke brings a fresh reading.</p>
+        <p class="hint">Tap a part to correct it. On the paper, your next stroke brings a fresh reading.</p>
       </div>
       <div class="verdict" id="verdict" aria-live="polite"></div>
     </div>
     <div class="col">
       <div class="card">
-        <div class="card-head"><h2 class="sec"><span class="num">4</span>Build it</h2><label class="toggle"><input type="checkbox" id="showAll"> Show the finished board</label></div>
+        <div class="card-head"><h2 class="sec"><span class="num">4</span>Build it</h2><div class="acts"><label class="toggle"><input type="checkbox" id="showAll"> Finished board</label><button class="btn small icon" id="copyLink" type="button" aria-label="Copy a link to this board" title="Copy a link to this board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg></button><button class="btn small icon" id="printBtn" type="button" aria-label="Print a handout" title="Print a handout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg></button></div></div>
         <div class="boardwrap">
           <svg id="board" role="img" aria-label="Breadboard layout"></svg>
           <div class="lock" id="lock" hidden><b>Fix the drawing first</b><span>Nothing goes on the board until the check passes.</span></div>
@@ -101,9 +101,10 @@
           <div class="step-ctl">
             <button class="btn" id="prev" type="button">Back</button>
             <button class="btn primary" id="next" type="button">Next step</button>
-            <button class="btn" id="speak" type="button" aria-pressed="false">Read steps aloud</button>
+            <button class="btn icon" id="speak" type="button" aria-pressed="false" aria-label="Read the steps aloud" title="Read the steps aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
           </div>
-          <ol class="step-list" id="stepList"></ol>
+          <p class="small" id="shareNote"></p>
+          <details class="all-steps"><summary>All the steps</summary><ol class="step-list" id="stepList"></ol></details>
         </div>
       </div>
     </div>
@@ -115,43 +116,21 @@
       <h2 class="sec">What this circuit does</h2>
       <p id="explain"></p>
       <div class="explain-more" id="explainMore">
-        <select id="lang" aria-label="Language for the explanation">
+        <button class="btn small" id="explainBtn" type="button">Explain this circuit</button>
+        <label class="lang">in <select id="lang" aria-label="Language for the explanation">
           <option value="en">English</option><option value="ga">Gaeilge</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option>
           <option value="it">Italiano</option><option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option>
           <option value="zh">中文</option><option value="ru">Русский</option>
-        </select>
-        <button class="btn small" id="explainBtn" type="button">Explain it in this language</button>
+        </select></label>
       </div>
       <p class="explain-out" id="explainOut"></p>
       <span class="srcline" id="explainSrc"></span>
     </div>
-    <div class="card share">
-      <h2 class="sec">Share or print</h2>
-      <p>The whole circuit fits inside the link itself, so a teacher can send one board to a class and nothing is stored anywhere.</p>
-      <button class="btn" id="copyLink" type="button">Copy a link to this board</button>
-      <button class="btn" id="printBtn" type="button">Print a handout</button>
-      <p class="small" id="shareNote"></p>
-    </div>
-  </section>
-
-  <section class="how" aria-labelledby="howH">
-    <h2 id="howH">How the work is split</h2>
-    <p>The small AI model inside Chrome does the reading, because it is free, private and quick enough to run again after every pause of the pen. Plain code does everything that has a right answer. The cloud is only for what the small model cannot manage. One Firebase AI Logic call covers both, and the page always says which one answered.</p>
-    <div class="split">
-      <div><h3><span class="dot dev"></span>On this computer</h3><p>Gemini Nano, the model built into Chrome, turns the sketch or photo into a list of parts in order, again after every pause while you draw. It also explains the circuit in your language, when it knows that language.</p></div>
-      <div><h3><span class="dot code"></span>Plain code</h3><p>Ohm's law decides whether it is safe. Code places every part on the board, writes the steps, the parts list and the share link. The AI never says yes or no.</p></div>
-      <div><h3><span class="dot cloud"></span>The cloud, only when needed</h3><p>Gemini in the cloud, through Firebase AI Logic, reads drawings the small model cannot (branches, chips, unclear photos) and anything when the device has no model. Live reading as you draw stays on the device: without one, the sketch is read when you ask. No key sits in this page: Firebase App Check vouches for it.</p></div>
-    </div>
-    <div class="testbox" id="testBox" hidden>
-      <p><b>Your on-device model is ready.</b> Test how well it reads the four example drawings. This is a first taste of the real test, which uses your own photos of real paper.</p>
-      <button class="btn primary" id="testAll" type="button">Read all four examples on this computer</button>
-      <div class="testout" id="testOut"></div>
-    </div>
   </section>
 
   <footer>
-    <span>Made by the makers of another app, the electronics tutor that teaches every circuit here from zero. Paper to Board is a separate app and shares no code with it.</span>
-    <span class="foot-meta">Built for #BuildHybridAI 2026 with Firebase AI Logic. <span id="appCheck"></span></span>
+    <span>Built for #BuildHybridAI 2026 with Firebase AI Logic. <a href="/technology.html">How the work is split between this computer and the cloud.</a></span>
+    <span class="foot-meta" id="appCheck"></span>
   </footer>
 </main>
 <div class="toast" id="toast" role="status"></div>

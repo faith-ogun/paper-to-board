@@ -10,3 +10,7 @@ firebase-debug.log*
 .claude/
 research_notes/
 reports/
+
+# The README film (Remotion): dependencies and renders stay out of the repo
+tools/readme-film/node_modules/
+tools/readme-film/out/

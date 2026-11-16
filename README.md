@@ -1,61 +1,205 @@
-# Paper to Board
+<!-- README open items (clear each line when done, delete the block when empty):
+- Video link: after filming on 28 November 2026
+-->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/paper-to-board-logo-reversed.png">
+    <img src="assets/readme/paper-to-board-logo.png" width="420" alt="Paper to Board, draw a circuit and get the breadboard">
+  </picture>
+</p>
 
-Draw a circuit on the page and watch the breadboard build itself: after every pause of the pen, the
-AI model built into Chrome reads the sketch on the device, plain code checks the circuit with Ohm's
-law and places every part, and the steps are written. Or photograph a drawing (your own sketch, a
-whiteboard, a textbook figure, a screenshot) for the same safety check and layout. The cloud is only
-used when the device cannot manage: there is no on-device model, or the drawing is beyond it.
+<p align="center"><i>draw a circuit, watch the board build itself</i></p>
 
-Built for the Firebase #BuildHybridAI 2026 hackathon, by the makers of another app.
+<p align="center">
+  Sketch a circuit on the page. After every pause of the pen, the model built into <b>Chrome</b> reads it<br>
+  on your own computer, plain code checks it with <b>Ohm's law</b> and lays it out on a breadboard,<br>
+  and the steps write themselves. The cloud is called only when the device cannot. Nothing is uploaded.
+</p>
 
-## How the work is split
+<p align="center">
+  <b>#BuildHybridAI 2026</b>&nbsp;·&nbsp;Firebase AI Logic, hybrid mode&nbsp;·&nbsp;Web, in Chrome with the built-in model
+</p>
+<p align="center">
+  <b>Live:</b> <a href="https://paper-to-board.web.app">paper-to-board.web.app</a>&nbsp;·&nbsp;<b>Video:</b> <i>link on submission</i>
+</p>
 
-- **On the device.** Gemini Nano, through Firebase AI Logic in `PREFER_ON_DEVICE` mode, turns the
-  sketch or photo into a parts list as structured JSON, again after every pause while you draw (`src/ai/reader.ts`). It also explains the circuit in
-  the reader's language when it knows that language (`src/ai/explainer.ts`).
-- **Plain code.** Ohm's law decides whether the circuit is safe (`src/engine/check.ts`); code lays
-  the parts out on the board (`src/engine/place.ts`) and writes the steps, the parts list and the
-  share link. The model proposes; code decides.
-- **The cloud, only when needed.** The same Firebase call falls back to Gemini in the cloud when the
-  browser has no on-device model. When the on-device model says a drawing is beyond it (branches,
-  parts it does not know, low confidence), the page offers to send that one drawing to a bigger cloud
-  model, and says so. Every reading on the page shows where it was made.
-- **App Check** vouches for the page, so no key sits in the browser (`src/firebase.ts`).
+<p align="center">
+  <a href="#how-it-works-in-four-steps"><b>◆ See how it works in four steps&nbsp;→</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#the-journey">The journey</a>
+</p>
 
-## Relation to earlier work
+<p align="center">
+  <img src="https://img.shields.io/badge/on--device-Gemini_Nano-1f3c9e" alt="Reads on the device with Gemini Nano">
+  <img src="https://img.shields.io/badge/cloud-gemini--3.5--flash--lite-0e8f85" alt="Falls back to gemini-3.5-flash-lite in the cloud">
+  <img src="https://img.shields.io/badge/Firebase-AI_Logic_hybrid-FFCA28" alt="Firebase AI Logic in hybrid mode">
+  <img src="https://img.shields.io/badge/tests-99_passing-2ea043" alt="99 tests passing">
+  <img src="https://img.shields.io/badge/App_Check-enforced-5D6B7A" alt="App Check enforced on every call">
+  <img src="https://img.shields.io/badge/billing_account-none-5D6B7A" alt="Runs with no billing account">
+</p>
 
-Paper to Board is by the maker of an earlier project (Gemini Live Agent Challenge 2026, honourable mention) and
-an earlier project, the commercial tutor that grew out of an earlier project. It shares no code with either. an earlier project and an earlier project
-watch a live build through a camera and talk you through it; Paper to Board reads a drawing before
-any build and never watches or talks. Everything in this repository was written during the
-#BuildHybridAI submission period, from 15 November 2026, in a new Google Cloud project. an earlier project's
-name is used with its owner's permission, which is the same person.
+<p align="center">
+  <img src="assets/readme/live-canvas.gif" width="84%" alt="A circuit is drawn on ruled paper with a 220 ohm resistor; after a pause the model on the computer reads it, the check says STOP at 32 mA, the value is rubbed out and 390 written in, the next read turns the check to GO and the breadboard builds with step one highlighted.">
+</p>
+
+---
+
+## The problem
+
+You have a circuit on paper. A sketch in a notebook, a diagram on the whiteboard at the end of a
+lesson, a figure in a textbook, a screenshot from a forum. Between that drawing and a working
+breadboard sit the questions every beginner asks and every teacher answers forty times a term:
+which resistor, which way round does the LED go, where does each leg go, is this going to burn
+out the moment I connect the battery.
+
+The answers are not hard. They are arithmetic and convention. What makes them slow is that nobody
+is standing beside you to say "that one is backwards" before you press the battery clip on, and
+the LED, which cannot limit its own current, is gone in a second.
+
+Paper to Board stands beside you. You draw, it reads, it checks, it shows you the board. The
+reading happens on your own computer, so a classroom of thirty can use it at once without a
+server, a login or a bill.
+
+## How it works, in four steps
+
+1. **You draw.** On the ruled paper in the browser, with a mouse, a trackpad, a finger or a pen:
+   a battery, a zigzag with "390" beside it, a triangle for the LED. Or photograph a drawing that
+   already exists, on paper, a whiteboard or a textbook page.
+2. **The model on your computer reads it.** After every pause of the pen, the page exports the
+   ink as a plain PNG and asks Firebase AI Logic for a reading in `PREFER_ON_DEVICE` mode. Gemini
+   Nano, the model inside Chrome, answers with structured JSON against a schema: the supply
+   voltage, the parts in the order the current meets them, each value as written, each LED's
+   colour and direction, and whether it saw a split wire or a part it does not know. One read at
+   a time; a stroke made during a read queues exactly one more.
+3. **Plain code decides.** Ohm's law gives the current through the LED and the heat in the
+   resistor; the verdict is GO, CHECK or STOP with the arithmetic shown and a one-tap fix (the
+   next standard resistor value). Code places every part on a half-size breadboard, writes the
+   steps, the parts list and a share link that holds the whole circuit inside itself.
+4. **The cloud, only when the device cannot.** No built-in model in this browser, or a drawing
+   beyond the small model (branches, chips, low confidence): the same Firebase call goes to
+   `gemini-3.5-flash-lite` instead, behind App Check, and the page says which one answered. Live
+   reading as you draw stays on the device; without one, the sketch is read when you press the
+   button, so the cloud is never called in a loop.
+
+## What moves on the screen
+
+Draw the loop and the strip under the paper says "Reading your sketch on this computer", then
+"Board rebuilt from a read on this computer in 6.0 s". The breadboard on the right fills in, the
+safety check flips from STOP to GO the moment you correct a wrong value, and the first step appears
+with the hole it names highlighted on the board. A running tally beside the
+paper counts the reads that stayed on the computer and the reads that went to the cloud, which
+for most drawings stays at zero. "Explain this circuit" streams a beginner's explanation in any of
+eleven languages, from the same on-device model when it knows the language.
+
+## Architecture
+
+| Layer | What |
+|---|---|
+| The page (`index.html`, `src/main.ts`) | Vite and TypeScript, no framework. The paper, the chain of parts, the verdict, the board, the steps, the parts list, the share link. |
+| The live loop (`src/live.ts`) | Waits 900 ms of stillness, reads once, never twice at once, reads again once if the sketch changed meanwhile. Automatic only when the on-device model is present. |
+| The reader (`src/ai/reader.ts`) | One `getGenerativeModel` call in `PREFER_ON_DEVICE` mode with a JSON schema for both ends; the response says whether the device or the cloud answered. |
+| The engine (`src/engine/`) | Ohm's law, the E12 resistor series, colour bands, breadboard placement, the steps, the share link. Plain functions with tests. |
+| Firebase | AI Logic on the Gemini Developer API (no billing account), App Check (a debug token on localhost, reCAPTCHA Enterprise on the public site), Hosting. |
+
+Read it top to bottom: the page collects ink or a photo, the loop decides when to ask, the reader
+asks Firebase once and gets a labelled answer, the engine turns that answer into a verdict and a
+board, and Firebase keeps the call keyless and the cloud optional.
+
+**The model reads and nothing else. Whether a circuit is safe, where a leg goes and what the
+steps say are decided by code that gives the same answer every time, and that code has tests.**
 
 ## Run it
 
 ```bash
+# The page, at http://localhost:5173
 npm install
 npm run dev
+
+# The engine tests (99), and a production build into dist/
+npm test
+npm run build
 ```
 
-Open http://localhost:5173 in Chrome on a desktop. For on-device reading, Chrome needs its built-in
-model (`chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` enabled, then the model is
-downloaded on first use, about 4 GB). Without it, drawings are read in the cloud through Firebase.
+The on-device path needs Chrome 148 or later with the built-in model downloaded (the page offers
+the download, and `chrome://on-device-internals` shows its state); any other browser reads
+through the cloud. On localhost, App Check uses a debug token that the browser console prints,
+registered once per browser in the Firebase console; the public site uses reCAPTCHA Enterprise,
+whose site key is read from `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` at build time.
 
-The first run prints an App Check debug token to the browser console. Register it in the Firebase
-console under App Check so that cloud calls from that browser are accepted.
+## The journey
 
-```bash
-npm test        # the engine: units, safety check, placement, share links, model-output parsing
-npm run build   # type-check and bundle to dist/
+The first version, built on 15 November 2026, took a photograph and gave back a report: the
+parts, the verdict, the board. It worked, and on 16 November Chrome's model read all four example
+drawings correctly on the device, 16.2 s for the first read while the model loaded and 3.2 to
+3.8 s after that. It also read as a form. A photo in and a report out is the shape of every
+scanner app, and nothing on the screen moved while you watched.
+
+A day of reading forums, GitHub and past Chrome challenge entries settled what should move. The
+loudest ask in hobby electronics is "what is this part", which needs small print that Chrome's
+model cannot read because every image is shrunk to one fixed size before the model sees it. A
+drawing is the opposite case: thick lines and big labels are what the small model reads well, and
+nobody, on the device or off it, turns a sketch into a breadboard. So the canvas went in. The
+paper is read after every pause, one read at a time, and the board rebuilds itself as you draw.
+That loop is only sensible when a read is free and private, which is the whole argument for doing
+it on the device. Run for real on the same machine later that day, a sketch took 6 to 9 s a read,
+and a complete loop with a value written beside the resistor was read correctly every time.
+
+Two things were found on the way and are recorded here so nobody rediscovers them. On a project
+with no billing account, the larger cloud models never answer (a 503 after three minutes), so the
+cloud read uses the lite model at full picture size with a 45 s timeout. And a page can be pretty
+and still have too much on it: share and print became two icons, the step list folds away, the
+explanation of the hybrid split moved to its own [Technology](technology.html) page, and the
+paper got the screen to itself.
+
+## What this is not
+
+- **One loop, for now.** Resistors, LEDs and push buttons in series. A split wire or a chip is
+  flagged and offered to the cloud, which lists what it saw as one loop for you to correct.
+  Parallel branches are the next thing being built.
+- **A plan for your bench.** Code lays out a half-size board and writes the steps. Nothing looks
+  at your bench while you build; the printed handout and the share link go with you instead.
+- **The small model fills in what it cannot see.** Draw only a battery and a wire and it will
+  often report a resistor and an LED anyway, with confidence. The reading is reliable once the
+  loop is complete and the value is written large, and every part is shown for you to correct.
+- **Arithmetic, with stated assumptions.** The check uses a 20 mA LED target, typical forward
+  voltages per colour and a 0.25 W kit resistor. It does not know your particular LED's datasheet.
+- **Measured on one machine.** The timings above are from one MacBook running Chrome 157 on
+  16 November 2026 (3.2 to 3.8 s for the example drawings, 6 to 9 s for a sketch on the paper),
+  and from a cloud read of 1.3 to 2.3 s on the same day. Yours will differ.
+- **Not filmed yet.** The video is the open item at the top of this file.
+
+## Repo layout
+
+```
+index.html            the page: paper, chain, verdict, board, steps
+technology.html       how the work is split, and the on-device test
+src/main.ts           state, rendering, the live canvas and the flows
+src/live.ts           the live loop: settle, serialise, coalesce
+src/sketch/model.ts   the sketch as data: strokes, labels, versions
+src/ui/sketch.ts      the canvas: pen, label, rubber, undo, export
+src/ai/reader.ts      one Firebase AI Logic call, device first
+src/ai/reading.ts     the prompt, the schema, the normaliser
+src/engine/           Ohm's law, E12, bands, placement, steps, share
+tests/                99 tests over the engine, the loop and the sketch
+prototype/            the single-file prototype the engine was ported from
 ```
 
-## Layout
+## Stack
 
-- `index.html`, `src/main.ts`, `src/styles.css`: the page.
-- `src/engine/`: the deterministic part. No model, no network.
-- `src/ai/`: the Firebase AI Logic calls and the prompt and schema the model answers with.
-- `src/ui/`: the breadboard drawing, the example drawings, speech and small DOM helpers.
-- `tests/`: Vitest suites for the engine.
-- `prototype/index.html`: the single-file prototype the real app was built from.
-- `HANDOFF.md`: where the project stands and what happens next.
+| Layer | Technology |
+|---|---|
+| On the device | Gemini Nano through Chrome's Prompt API, via the Firebase AI Logic SDK |
+| In the cloud | gemini-3.5-flash-lite on the Gemini Developer API, through Firebase AI Logic |
+| Trust | Firebase App Check (debug token locally, reCAPTCHA Enterprise in production) |
+| Page | Vite 8, TypeScript 5, Vitest 5, no framework |
+| Hosting | Firebase Hosting, static files from `dist/` |
+
+## License
+
+[Apache-2.0](./LICENSE). Open source and free for commercial use.
+
+---
+
+<p align="center">
+  <sub>The model reads. The code decides. Nothing leaves your computer unless you ask.<br>
+  Faith Ogundimu&nbsp;·&nbsp;Firebase #BuildHybridAI 2026&nbsp;·&nbsp;November 2026</sub>
+</p>

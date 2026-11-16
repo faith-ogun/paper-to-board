@@ -8,7 +8,7 @@ export const READ_PROMPT =
   'Read it as one loop: start at the + terminal of the battery (the longer plate, or the side marked +), follow the wire, and list every part in the order the current meets it until you are back at the battery. ' +
   'For each part give kind: "resistor" (a zigzag or a rectangle), "led" (a triangle with a bar and two small arrows pointing away), or "button" (a switch with a push bar). ' +
   'For a resistor, copy its value exactly as written, for example "390", "1k", "4k7" or "270 Ω". For an LED, give its colour if it is written (otherwise "red"), and set forward to true if the triangle points the way you are travelling, false if it points back. ' +
-  'Give supply_volts as written beside the battery, or 9 if nothing is written. Set other_branches to true if the wire splits anywhere, if parts sit side by side, or if there are parts other than resistors, LEDs and buttons. Set confidence to "low" if the drawing is unclear. ' +
+  'Give supply_volts as written beside the battery, or 9 if nothing is written. If the loop holds only the battery and wire, parts is an empty list; never add a part that is not drawn. Set other_branches to true if the wire splits anywhere, if parts sit side by side, or if there are parts other than resistors, LEDs and buttons. Set confidence to "low" if the drawing is unclear. ' +
   'Answer with JSON only.';
 
 /** Plain JSON Schema, the form Chrome's Prompt API takes as a responseConstraint. */
