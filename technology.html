@@ -18,34 +18,58 @@
 </header>
 
 <main class="wrap tech">
-  <section class="how">
+  <section class="tech-hero">
     <p class="eyebrow">Technology</p>
-    <h1>How the work is split</h1>
-    <p class="lead">The small AI model inside Chrome does the reading, because it is free, private and quick enough to run again after every pause of the pen. Plain code does everything that has a right answer. The cloud is only for what the small model cannot manage. One Firebase AI Logic call covers both, and the page always says which one answered.</p>
-    <div class="split">
-      <div><h3><span class="dot dev"></span>On this computer</h3><p>Gemini Nano, the model built into Chrome, turns the sketch or photo into a list of parts in order, again after every pause while you draw. It also explains the circuit in your language, when it knows that language. Nothing leaves the computer and nothing is paid for.</p></div>
-      <div><h3><span class="dot code"></span>Plain code</h3><p>Ohm's law decides whether the circuit is safe. Code places every part on the board, writes the steps, the parts list and the share link. The AI never says yes or no to a circuit.</p></div>
-      <div><h3><span class="dot cloud"></span>The cloud, only when needed</h3><p>Gemini in the cloud, through Firebase AI Logic, reads drawings the small model cannot (branches, chips, unclear photos) and anything when the device has no model. Live reading as you draw stays on the device; without one, the sketch is read when you ask. No key sits in the page: Firebase App Check vouches for it.</p></div>
-    </div>
+    <h1>One call. Two places.<br><mark>The code decides.</mark></h1>
+    <p class="lead">The small model inside Chrome does the reading, because it is free, private and quick enough to run again after every pause of the pen. Plain code does everything that has a right answer. The cloud is only for what the small model cannot manage. One Firebase AI Logic call covers both, and the page always says which one answered.</p>
   </section>
 
-  <section class="facts">
-    <div class="card">
-      <h2 class="sec">One call, two places</h2>
-      <p>The page asks Firebase AI Logic for a reading in <span class="mono">PREFER_ON_DEVICE</span> mode. When Chrome's model is present and downloaded, the picture goes to it and never leaves the computer. When it is not, the same call goes to <span class="mono" id="cloudModel"></span> in the cloud. The answer carries where it came from, and every reading on the page is labelled with it.</p>
-    </div>
-    <div class="card">
-      <h2 class="sec">What the model may and may not do</h2>
-      <p>The model reads: it turns a picture into a list of parts, values and directions as structured JSON, against a schema. It does not check, place or decide. Ohm's law, the E12 resistor series, the breadboard rows and the steps are plain TypeScript with tests, so the same drawing always gives the same board.</p>
-    </div>
-    <div class="card">
-      <h2 class="sec">Why live reading stays on the device</h2>
-      <p>While you draw, the sketch is read after every pause, one read at a time. That is only sensible when a read is free, private and takes a few seconds, which is true of the model on the computer and not of a cloud call. Without an on-device model the page reads when you press the button instead, so the cloud is never called in a loop.</p>
-    </div>
+  <section class="flow" aria-label="How a drawing becomes a board">
+    <svg viewBox="0 0 1120 300" role="img" aria-label="Your drawing goes to one Firebase AI Logic call, which uses Gemini Nano on this computer when the model is present and Gemini in the cloud otherwise; either way a parts list comes back as structured JSON, and plain code turns it into the verdict, the board and the steps.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+      </defs>
+      <g class="edges" fill="none" stroke-width="2.5" stroke-linecap="round">
+        <path d="M150 150H198" marker-end="url(#ah)"/>
+        <path d="M390 150C420 150 410 70 438 70" marker-end="url(#ah)"/>
+        <path d="M390 150C420 150 410 230 438 230" marker-end="url(#ah)"/>
+        <path d="M660 70C690 70 680 150 708 150" marker-end="url(#ah)"/>
+        <path d="M660 230C690 230 680 150 708 150" marker-end="url(#ah)"/>
+        <path d="M860 150H908" marker-end="url(#ah)"/>
+      </g>
+      <text class="lbl" x="398" y="96" text-anchor="end">model present</text>
+      <text class="lbl" x="398" y="214" text-anchor="end">otherwise</text>
+
+      <g class="node plain"><rect x="0" y="110" width="150" height="80" rx="14"/><text class="n" x="75" y="145" text-anchor="middle">Your drawing</text><text class="s" x="75" y="168" text-anchor="middle">paper or photo</text></g>
+      <g class="node plain"><rect x="200" y="110" width="190" height="80" rx="14"/><text class="n" x="295" y="145" text-anchor="middle">Firebase AI Logic</text><text class="s" x="295" y="168" text-anchor="middle">one call, device first</text></g>
+      <g class="node dev"><rect x="440" y="30" width="220" height="80" rx="14"/><text class="n" x="550" y="65" text-anchor="middle">Gemini Nano, here</text><text class="s" x="550" y="88" text-anchor="middle">free · private · a few seconds</text></g>
+      <g class="node cloud"><rect x="440" y="190" width="220" height="80" rx="14"/><text class="n" x="550" y="225" text-anchor="middle">Gemini in the cloud</text><text class="s" x="550" y="248" text-anchor="middle">no model, or beyond it · App Check</text></g>
+      <g class="node plain"><rect x="710" y="110" width="150" height="80" rx="14"/><text class="n" x="785" y="145" text-anchor="middle">Parts list</text><text class="s" x="785" y="168" text-anchor="middle">structured JSON</text></g>
+      <g class="node ink"><rect x="910" y="110" width="210" height="80" rx="14"/><text class="n" x="1015" y="145" text-anchor="middle">Plain code decides</text><text class="s" x="1015" y="168" text-anchor="middle">Ohm's law · board · steps</text></g>
+    </svg>
   </section>
 
-  <section class="how">
-    <h2 class="sec">Test the on-device model</h2>
+  <section class="stats" aria-label="Numbers">
+    <div class="stat"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><b>3 to 9 s</b><span>a read on this computer, measured 16 Nov 2026</span></div></div>
+    <div class="stat"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span><div><b>1.3 s</b><span>in the cloud, only when the device cannot</span></div></div>
+    <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span><div><b>99 tests</b><span>on the code that decides</span></div></div>
+    <div class="stat"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5a2.5 2.5 0 0 0-4.5 1.5v6M8 13h5M8 16h8"/></svg></span><div><b>No billing</b><span>free plan, free tier, nothing to pay for a read</span></div></div>
+  </section>
+
+  <section class="split3" aria-label="Who does what">
+    <div class="dev"><h3><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>On this computer</h3><p>Gemini Nano, the model built into Chrome, turns the sketch or photo into a list of parts in order, again after every pause while you draw. It also explains the circuit in your language, when it knows that language. Nothing leaves the computer and nothing is paid for.</p></div>
+    <div class="code"><h3><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg></span>Plain code</h3><p>Ohm's law decides whether the circuit is safe. Code places every part on the board, writes the steps, the parts list and the share link. The AI never says yes or no to a circuit, and the same drawing always gives the same board.</p></div>
+    <div class="cloud"><h3><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span>The cloud, only when needed</h3><p>Gemini in the cloud, through Firebase AI Logic, reads drawings the small model cannot (branches, chips, unclear photos) and anything when the device has no model. No key sits in the page: Firebase App Check vouches for it.</p></div>
+  </section>
+
+  <section class="facts" aria-label="Three rules">
+    <div class="card"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11a6 6 0 0 1-6 6H8"/></svg></span><h2 class="sec">One call, two places</h2><p>The page asks Firebase AI Logic for a reading in <span class="mono">PREFER_ON_DEVICE</span> mode. When Chrome's model is present and downloaded, the picture goes to it and never leaves the computer. When it is not, the same call goes to <span class="mono" id="cloudModel"></span> in the cloud. The answer carries where it came from, and every reading on the page is labelled with it.</p></div>
+    <div class="card"><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><h2 class="sec">What the model may and may not do</h2><p>The model reads: it turns a picture into a list of parts, values and directions as structured JSON, against a schema. It does not check, place or decide. Ohm's law, the E12 resistor series, the breadboard rows and the steps are plain TypeScript with tests.</p></div>
+    <div class="card"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M4 20v-5h5"/></svg></span><h2 class="sec">Why live reading stays on the device</h2><p>While you draw, the sketch is read after every pause, one read at a time. That is only sensible when a read is free, private and takes a few seconds, which is true of the model on the computer. Without one the page reads when you press the button, so the cloud is never called in a loop.</p></div>
+  </section>
+
+  <section class="test" aria-labelledby="testH">
+    <h2 class="sec" id="testH"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg></span>Test the on-device model</h2>
     <div class="testbox" id="testBox" hidden>
       <p><b>Your on-device model is ready.</b> Read the four example drawings on this computer and see how it does. The real test is a photo of real paper on the main page.</p>
       <button class="btn primary" id="testAll" type="button">Read all four examples on this computer</button>

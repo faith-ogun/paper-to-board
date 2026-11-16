@@ -296,6 +296,7 @@ footer a { color: var(--fg); font-weight: 800; }
 .lang { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; color: var(--soft); }
 .lang select { border: 0; background: transparent; padding: 4px 2px; font-size: 13.5px; font-weight: 800; color: var(--blue-text); cursor: pointer; }
 .tech .how { margin-top: 36px; }
+.tech .facts { margin-top: 24px; }
 .eyebrow { margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-text); }
 .tech h1 { font-weight: 900; font-size: clamp(36px, 5vw, 56px); line-height: 1; letter-spacing: -.035em; margin: 0; }
 .tech .lead { margin: 14px 0 0; font-size: 18px; color: var(--soft); }
@@ -304,4 +305,51 @@ footer a { color: var(--fg); font-weight: 800; }
 .facts .sec { margin-bottom: 10px; }
 .facts p { margin: 0; font-size: 15px; color: var(--soft); }
 .mono { font-family: var(--mono); font-size: .9em; background: var(--blue-soft); color: var(--blue-text); padding: 1px 6px; border-radius: 6px; }
+.tech .testbox { margin-top: 14px; }
+
+/* The Technology page, with a colour and an icon per category (16 Nov). */
+.tech-hero { padding: 40px 0 6px; }
+.tech h1 mark { background: none; color: var(--blue); }
+.tile { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tile svg { width: 22px; height: 22px; }
+.tile.blue { background: var(--blue-soft); color: var(--blue); }
+.tile.teal { background: var(--cloud-soft); color: var(--cloud); }
+.tile.ink { background: var(--cream); color: var(--fg); }
+.tile.green { background: var(--tint-green); color: var(--green-ink); }
+.tile.amber { background: var(--tint-warn); color: var(--warn-ink); }
+.flow { margin-top: 30px; padding: 22px 24px; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow-x: auto; }
+.flow svg { display: block; width: 100%; min-width: 760px; height: auto; font-family: var(--font); color: var(--muted); }
+.flow .edges { stroke: var(--muted); }
+.flow .n { font-weight: 900; font-size: 17px; fill: var(--fg); letter-spacing: -.01em; }
+.flow .s { font-weight: 600; font-size: 12.5px; fill: var(--soft); }
+.flow .lbl { font-weight: 800; font-size: 12px; fill: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.flow .node rect { stroke-width: 1.5; }
+.flow .plain rect { fill: var(--bg); stroke: var(--line); }
+.flow .dev rect { fill: var(--blue-soft); stroke: var(--blue); }
+.flow .dev .n { fill: var(--blue-text); }
+.flow .cloud rect { fill: var(--cloud-soft); stroke: var(--cloud); }
+.flow .cloud .n { fill: var(--cloud); }
+.flow .ink rect { fill: var(--fg); stroke: var(--fg); }
+.flow .ink .n { fill: var(--on-ink); } .flow .ink .s { fill: var(--on-ink); opacity: .75; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+@media (max-width: 940px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { display: flex; gap: 14px; align-items: center; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+.stat b { display: block; font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
+.stat span:last-child { font-size: 13px; color: var(--soft); font-weight: 600; }
+.stat > div { min-width: 0; }
+.split3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 30px; }
+@media (max-width: 860px) { .split3 { grid-template-columns: minmax(0, 1fr); } }
+.split3 > div { border-radius: var(--r); padding: 22px; border: 1.5px solid var(--line); }
+.split3 .dev { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 35%, transparent); }
+.split3 .code { background: var(--cream); }
+.split3 .cloud { background: var(--cloud-soft); border-color: color-mix(in srgb, var(--cloud) 40%, transparent); }
+.split3 .dev .tile { background: color-mix(in srgb, var(--blue) 16%, var(--surface)); }
+.split3 .cloud .tile { background: color-mix(in srgb, var(--cloud) 16%, var(--surface)); }
+.split3 .code .tile { background: var(--surface); }
+.split3 h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 18px; font-weight: 900; letter-spacing: -.01em; }
+.split3 p { margin: 0; font-size: 15.5px; color: var(--soft); }
+.facts .tile { margin-bottom: 14px; }
+.facts .card { padding: 22px; }
+.tech .test { margin-top: 34px; }
+.tech .test .sec { font-size: 22px; gap: 12px; }
 .tech .testbox { margin-top: 14px; }
