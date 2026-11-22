@@ -1,27 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { parseReading, fromModel, sameCircuit, READ_JSON_SCHEMA } from '../src/ai/reading';
+import { parseReading, fromModel, sameCircuit, READ_JSON_SCHEMA, READ_PROMPT } from '../src/ai/reading';
 
 describe('parseReading', () => {
-  const obj = { supply_volts: 9, parts: [{ kind: 'resistor', value: '390' }], other_branches: false, confidence: 'high' };
+  const obj = { v: 9, p: [{ k: 'r', x: '390' }], m: false };
   it('takes plain JSON', () => { expect(parseReading(JSON.stringify(obj))).toEqual(obj); });
   it('strips code fences', () => { expect(parseReading('```json\n' + JSON.stringify(obj) + '\n```')).toEqual(obj); });
   it('finds the object inside prose', () => { expect(parseReading('Here you go: ' + JSON.stringify(obj) + ' Hope that helps.')).toEqual(obj); });
   it('throws when there is none', () => { expect(() => parseReading('no idea')).toThrow(); });
 });
 
-describe('fromModel normalises what the model says', () => {
+describe('fromModel normalises the compact answer', () => {
   it('parses values, colours and directions', () => {
-    const r = fromModel({ supply_volts: '5', parts: [{ kind: 'resistor', value: '4k7' }, { kind: 'led', colour: ' Green ' }, { kind: 'button' }], other_branches: false, confidence: 'high' });
+    const r = fromModel({ v: '5', p: [{ k: 'r', x: '4k7' }, { k: 'l', c: ' Green ' }, { k: 'b' }], m: false });
     expect(r.circuit).toEqual({ volts: 5, chain: [{ kind: 'resistor', ohms: 4700 }, { kind: 'led', colour: 'green', forward: true }, { kind: 'button' }] });
-    expect(r.unsure).toBe(false); expect(r.branches).toBe(false);
+    expect(r.branches).toBe(false);
+  });
+  it('still accepts the long key names a cloud model might use', () => {
+    const r = fromModel({ v: 9, p: [{ k: 'resistor', x: 220 }, { k: 'LED', c: 'blue', f: false }], m: true });
+    expect(r.circuit.chain).toEqual([{ kind: 'resistor', ohms: 220 }, { kind: 'led', colour: 'blue', forward: false }]);
+    expect(r.branches).toBe(true);
   });
   it('falls back to red, 9 V and forward, and drops unknown parts', () => {
-    const r = fromModel({ supply_volts: 120, parts: [{ kind: 'led', colour: 'purple', forward: false }, { kind: 'capacitor' }, null as unknown as { kind: string }], other_branches: true, confidence: 'low' });
+    const r = fromModel({ v: 120, p: [{ k: 'l', c: 'purple', f: false }, { k: 'c' }, null as unknown as { k: string }], m: true });
     expect(r.circuit).toEqual({ volts: 9, chain: [{ kind: 'led', colour: 'red', forward: false }] });
-    expect(r.unsure).toBe(true); expect(r.branches).toBe(true);
   });
   it('keeps an unreadable resistor value as NaN so the check can ask for it', () => {
-    expect(fromModel({ parts: [{ kind: 'resistor', value: 'smudge' }] }).circuit.chain[0]).toEqual({ kind: 'resistor', ohms: NaN });
+    expect(fromModel({ p: [{ k: 'r', x: 'smudge' }] }).circuit.chain[0]).toEqual({ kind: 'resistor', ohms: NaN });
   });
   it('copes with no parts at all', () => { expect(fromModel({}).circuit).toEqual({ volts: 9, chain: [] }); });
 });
@@ -38,9 +42,15 @@ describe('sameCircuit', () => {
   });
 });
 
-describe('the on-device schema', () => {
-  it('requires the four top-level fields and only the kind of each part', () => {
-    expect(READ_JSON_SCHEMA.required).toEqual(['supply_volts', 'parts', 'other_branches', 'confidence']);
-    expect(READ_JSON_SCHEMA.properties.parts.items.required).toEqual(['kind']);
+describe('the on-device schema and prompt', () => {
+  it('requires the three top-level fields and only the kind of each part', () => {
+    expect(READ_JSON_SCHEMA.required).toEqual(['v', 'p', 'm']);
+    expect(READ_JSON_SCHEMA.properties.p.items.required).toEqual(['k']);
+  });
+  it('describes the compact shape without a worked example that the model could repeat back', () => {
+    expect(READ_PROMPT).toContain('"p":[<one object per part, in order>]');
+    expect(READ_PROMPT).not.toMatch(/"x":"\d/);
+    expect(READ_PROMPT).toContain('"p":[]');
+    expect(READ_PROMPT.length).toBeLessThan(1200);
   });
 });

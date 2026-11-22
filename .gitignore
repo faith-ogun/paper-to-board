@@ -14,3 +14,10 @@ reports/
 # The README film (Remotion): dependencies and renders stay out of the repo
 tools/readme-film/node_modules/
 tools/readme-film/out/
+
+# The iPhone app: build output and per-user Xcode state
+ios/build/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+ios/.appcheck-debug-token
+ios/Config/Secrets.xcconfig

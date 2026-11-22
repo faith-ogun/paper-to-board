@@ -17,7 +17,7 @@ function modelFor(lang: string): GenerativeModel {
   if (!m) {
     m = getGenerativeModel(ai, {
       mode: InferenceMode.PREFER_ON_DEVICE,
-      inCloudParams: { model: CLOUD_FALLBACK_MODEL, generationConfig: { temperature: 0.4 } },
+      inCloudParams: { model: CLOUD_FALLBACK_MODEL },
       onDeviceParams: { createOptions: explainCreateOptions(lang) },
     });
     models.set(lang, m);

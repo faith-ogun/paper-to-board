@@ -1,46 +1,51 @@
 /* What we ask the model for, and how its answer becomes a Circuit. No Firebase import here, so the
-   engine tests can use it. The model proposes; this file normalises; check() decides. */
+   engine tests can use it. The model proposes; this file normalises; check() decides.
+
+   The answer shape is deliberately tiny. On the device the model writes its answer one token at a
+   time at a modest speed, so a compact shape with one-letter keys and no confidence field roughly
+   halves the time a read takes (measured 21 Nov 2026: see vault/50_Results). The prompt describes the shape
+   without a worked example on purpose: given an example such as a 390 ohm resistor and a red LED, the
+   small model repeats it back for a drawing that has no parts at all (seen on 21 Nov). */
 import type { Circuit, Part } from '../engine/types';
 import { parseOhms, parseColour } from '../engine/units';
 
 export const READ_PROMPT =
-  'This image is an electronic circuit diagram (a schematic). It may be hand-drawn, on a whiteboard, printed in a book, or a screenshot. ' +
-  'Read it as one loop: start at the + terminal of the battery (the longer plate, or the side marked +), follow the wire, and list every part in the order the current meets it until you are back at the battery. ' +
-  'For each part give kind: "resistor" (a zigzag or a rectangle), "led" (a triangle with a bar and two small arrows pointing away), or "button" (a switch with a push bar). ' +
-  'For a resistor, copy its value exactly as written, for example "390", "1k", "4k7" or "270 Ω". For an LED, give its colour if it is written (otherwise "red"), and set forward to true if the triangle points the way you are travelling, false if it points back. ' +
-  'Give supply_volts as written beside the battery, or 9 if nothing is written. If the loop holds only the battery and wire, parts is an empty list; never add a part that is not drawn. Set other_branches to true if the wire splits anywhere, if parts sit side by side, or if there are parts other than resistors, LEDs and buttons. Set confidence to "low" if the drawing is unclear. ' +
-  'Answer with JSON only.';
+  'This is a hand-drawn or printed electronic circuit diagram with one loop. Start at the battery\'s + terminal (the longer plate, or the side marked +), follow the wire, and list every part in the order the current meets it. ' +
+  'Answer with compact JSON only, of this shape: {"v":<supply volts as a number>,"p":[<one object per part, in order>],"m":<true or false>}. ' +
+  'Each part object has k: "r" for a resistor (a zigzag or a rectangle), "l" for an LED (a triangle with a bar and two small arrows), or "b" for a push button (a switch with a push bar). ' +
+  'A resistor also has x: its value exactly as written beside it. An LED also has c: its colour if written, and f: true if its triangle points the way you are travelling, false if it points back. ' +
+  'v is the voltage written beside the battery, or 9 if none is written. m is true if the wire splits, parts sit side by side, or there are parts other than resistors, LEDs and buttons. ' +
+  'Only list symbols that are actually drawn. A loop with only a battery and wire has "p":[]. Do not invent values.';
 
 /** Plain JSON Schema, the form Chrome's Prompt API takes as a responseConstraint. */
 export const READ_JSON_SCHEMA = {
   type: 'object',
   properties: {
-    supply_volts: { type: 'number' },
-    parts: {
+    v: { type: 'number' },
+    p: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['resistor', 'led', 'button'] },
-          value: { type: 'string' },
-          colour: { type: 'string' },
-          forward: { type: 'boolean' },
+          k: { type: 'string', enum: ['r', 'l', 'b'] },
+          x: { type: 'string' },
+          c: { type: 'string' },
+          f: { type: 'boolean' },
         },
-        required: ['kind'],
+        required: ['k'],
       },
     },
-    other_branches: { type: 'boolean' },
-    confidence: { type: 'string', enum: ['high', 'low'] },
+    m: { type: 'boolean' },
   },
-  required: ['supply_volts', 'parts', 'other_branches', 'confidence'],
+  required: ['v', 'p', 'm'],
 } as const;
 
-export interface ModelPart { kind?: string; value?: string | number; colour?: string; forward?: boolean }
-export interface ModelReading { supply_volts?: number | string; parts?: ModelPart[]; other_branches?: boolean; confidence?: string }
+export interface ModelPart { k?: string; x?: string | number; c?: string; f?: boolean }
+export interface ModelReading { v?: number | string; p?: ModelPart[]; m?: boolean }
 
 export interface Reading {
   circuit: Circuit;
-  /** The model said it was not sure. */
+  /** Kept for the page's wording; the model no longer reports confidence, so this is false. */
   unsure: boolean;
   /** The model saw branches or parts this version does not handle. */
   branches: boolean;
@@ -56,16 +61,17 @@ export function parseReading(text: string): ModelReading {
 }
 
 export function fromModel(d: ModelReading): Reading {
-  const v = Number(d.supply_volts);
+  const v = Number(d.v);
   const volts = v > 0 && v <= 48 ? v : 9;
-  const chain: Part[] = (Array.isArray(d.parts) ? d.parts : []).flatMap((p): Part[] => {
+  const chain: Part[] = (Array.isArray(d.p) ? d.p : []).flatMap((p): Part[] => {
     if (!p || typeof p !== 'object') return [];
-    if (p.kind === 'resistor') return [{ kind: 'resistor', ohms: parseOhms(p.value) }];
-    if (p.kind === 'led') return [{ kind: 'led', colour: parseColour(p.colour), forward: p.forward !== false }];
-    if (p.kind === 'button') return [{ kind: 'button' }];
+    const k = typeof p.k === 'string' ? p.k.trim().toLowerCase() : '';
+    if (k === 'r' || k === 'resistor') return [{ kind: 'resistor', ohms: parseOhms(p.x) }];
+    if (k === 'l' || k === 'led') return [{ kind: 'led', colour: parseColour(p.c), forward: p.f !== false }];
+    if (k === 'b' || k === 'button') return [{ kind: 'button' }];
     return [];
   });
-  return { circuit: { volts, chain }, unsure: d.confidence === 'low', branches: !!d.other_branches };
+  return { circuit: { volts, chain }, unsure: false, branches: !!d.m };
 }
 
 /** True when two circuits would build the same board. */

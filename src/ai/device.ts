@@ -44,6 +44,11 @@ let warmSession: unknown = null;
 export async function warmDevice(): Promise<boolean> {
   if (warmSession) return true;
   if ((await deviceStatus()) !== 'available') return false;
-  warmSession = await window.LanguageModel!.create(READ_CREATE_OPTIONS);
+  const session = await window.LanguageModel!.create(READ_CREATE_OPTIONS);
+  warmSession = session;
+  // The first inference after the model loads pays a set-up cost of several seconds (measured 9 s on
+  // 21 Nov against 3.9 s after). A two-word prompt now pays it while the person is still looking at
+  // the empty paper, so the first real read is as quick as the rest.
+  try { await (session as { prompt(text: string): Promise<string> }).prompt('Reply with ok.'); } catch { /* the read still works without priming */ }
   return true;
 }

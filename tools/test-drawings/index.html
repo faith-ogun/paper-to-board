@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>html,body{margin:0;background:#fff}#out svg,#out canvas{display:block;width:1000px;height:675px}</style>
+</head><body><div id="out"></div>
+<script type="module">
+/* Renders one test drawing full-window at 1000 x 675 for a headless screenshot: ?i=0..3 are the app's
+   own four examples, ?i=sketch is the live-canvas test circuit as the canvas exports it (ink on white,
+   7 px pen, 66 px Caveat labels). Used to give the iPhone test the same pictures the web app reads. */
+import { EXAMPLES, drawingSVG } from '/src/ui/drawings.ts';
+const i = new URLSearchParams(location.search).get('i') ?? '0';
+const out = document.getElementById('out');
+if (i !== 'sketch') { out.innerHTML = drawingSVG(EXAMPLES[Number(i)]); }
+else {
+  await document.fonts.load('700 66px Caveat');
+  const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 675; out.appendChild(cv);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1000, 675);
+  const k = 1000 / 1000, sy = 675 / 640;
+  g.strokeStyle = '#1f3c9e'; g.fillStyle = '#1f3c9e'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  const S = (pts) => { g.beginPath(); pts.forEach(([x, y], n) => n ? g.lineTo(x * k, y * sy) : g.moveTo(x * k, y * sy)); g.stroke(); };
+  S([[150,320],[150,120],[340,120]]); S([[490,120],[850,120],[850,275]]); S([[850,345],[850,520],[150,520],[150,365]]);
+  S([[100,325],[200,325]]); S([[125,352],[175,352]]); S([[125,358],[175,358]]);
+  S([[815,275],[885,275],[850,345],[815,275]]); S([[815,345],[885,345]]); S([[888,300],[925,272]]); S([[915,272],[925,272],[925,282]]);
+  S([[895,330],[932,302]]); S([[922,302],[932,302],[932,312]]);
+  S([[340,120],[355,95],[380,145],[405,95],[430,145],[455,95],[478,140],[490,120]]);
+  g.font = '700 66px Caveat'; g.textBaseline = 'alphabetic';
+  [['+',60,300],['9V',60,420],['red LED',690,410],['390',360,80]].forEach(([t,x,y]) => g.fillText(t, x * k, y * sy));
+}
+document.title = 'ready';
+</script></body></html>

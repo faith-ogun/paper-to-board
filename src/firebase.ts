@@ -5,7 +5,7 @@
    which is registered once in the Firebase console. The hackathon accepts debug tokens. */
 import { initializeApp } from 'firebase/app';
 import { CustomProvider, ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check';
-import { GoogleAIBackend, getAI } from 'firebase/ai';
+import { AgentPlatformBackend, getAI } from 'firebase/ai';
 import { firebaseConfig } from './firebase-config';
 
 declare global {
@@ -34,5 +34,9 @@ const provider = appCheckMode === 'recaptcha' && siteKey
 
 initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true });
 
-/** Gemini Developer API through Firebase: free of charge within its limits, no billing account. */
-export const ai = getAI(app, { backend: new GoogleAIBackend() });
+/** The Gemini API on Google Cloud (the Agent Platform, formerly Vertex AI) through Firebase AI Logic,
+    at the global endpoint. Chosen on 21 Nov 2026: it bills the project's Google Cloud account, which is
+    what the Gemini terms require for an app that people in the EEA can use, and the Developer API's paid
+    tier turned out to want prepaid credits bought in AI Studio instead. The on-device path is unaffected:
+    the hybrid call still goes to Gemini Nano in Chrome first. */
+export const ai = getAI(app, { backend: new AgentPlatformBackend('global') });

@@ -1,0 +1,249 @@
+/* The screen's state and the live loop, the iPhone counterpart of src/main.ts and src/live.ts.
+   Draw, pause for 0.9 s, and the sketch is read on the phone; one read at a time; a stroke made
+   during a read causes exactly one more read 0.4 s after it ends; a read of a sketch that changed
+   meanwhile is counted but not applied. Reads start on their own only when the phone's model is
+   ready, because only then are they free and private enough to repeat. */
+import SwiftUI
+import PencilKit
+import UIKit
+
+enum Mode: String, CaseIterable, Identifiable { case draw = "Draw it here", photo = "Photograph it"; var id: String { rawValue } }
+enum SketchTool { case pen, label, eraser }
+
+struct SketchLabel: Identifiable, Equatable { let id = UUID(); var text: String; var point: CGPoint }
+
+struct SourceInfo {
+    let source: ReadSource
+    let model: String
+    let seconds: Double
+    var edited = false
+    var escalated = false
+}
+
+struct Tally { var device = 0; var cloud = 0; var last: Double = 0 }
+
+@MainActor
+final class BoardModel: ObservableObject {
+    @Published private(set) var circuit = Circuit.empty
+    @Published private(set) var verdict = check(.empty)
+    @Published private(set) var plan = place(.empty)
+    @Published var step = 0
+    @Published var showAll = false
+    @Published var mode: Mode = .draw { didSet { if oldValue != mode { modeChanged() } } }
+    @Published var tool: SketchTool = .pen
+    @Published var drawing = PKDrawing()
+    @Published private(set) var drawingRevision = 0
+    @Published private(set) var labels: [SketchLabel] = []
+    @Published private(set) var source: SourceInfo? = nil
+    @Published private(set) var strip = ""
+    @Published private(set) var reading = false
+    @Published private(set) var tally = Tally()
+    @Published private(set) var deviceState = HybridReader.deviceState()
+    @Published private(set) var photo: UIImage? = nil
+    @Published private(set) var handoff: String? = nil
+
+    var canvasSize: CGSize = .zero
+    private var actions: [Bool] = []   // true for a label, false for a stroke, in the order made
+    private var strokeCount = 0
+    private var version = 0, taken = -1
+    private var debounce: Task<Void, Never>? = nil
+    @Published private(set) var deviceFailed = false
+    let reader = HybridReader()
+
+    var autoRead: Bool { mode == .draw && deviceState.isReady && !deviceFailed }
+    var blank: Bool { drawing.strokes.isEmpty && labels.isEmpty }
+    var locked: Bool { verdict.level == .stop || verdict.level == .wait }
+
+    init() { idleStrip() }
+
+    // MARK: the circuit
+
+    private func setCircuit(_ c: Circuit, source s: SourceInfo?, keepStep: Bool = false) {
+        circuit = c; verdict = check(c); plan = place(c)
+        if !keepStep { step = 0 }
+        step = min(step, max(0, plan.items.count - 1))
+        source = s
+    }
+
+    func applyFix() {
+        guard let fix = verdict.fix else { return }
+        var c = circuit
+        fix.apply(&c)
+        var s = source; s?.edited = true
+        setCircuit(c, source: s, keepStep: true)
+    }
+
+    func go(_ i: Int) { step = max(0, min(plan.items.count - 1, i)) }
+
+    // MARK: the paper
+
+    func strokesChanged() {
+        let n = drawing.strokes.count
+        if n > strokeCount { actions.append(false) }
+        else if n < strokeCount, let k = actions.lastIndex(of: false) { actions.remove(at: k) }
+        strokeCount = n
+        changed()
+    }
+
+    func addLabel(_ text: String, at p: CGPoint) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        labels.append(SketchLabel(text: t, point: p)); actions.append(true)
+        changed()
+    }
+
+    func undo() {
+        guard let last = actions.popLast() else { return }
+        if last { labels.removeLast() }
+        else if !drawing.strokes.isEmpty { drawing.strokes.removeLast(); strokeCount = drawing.strokes.count; drawingRevision += 1 }
+        changed()
+    }
+
+    func clear() {
+        drawing = PKDrawing(); labels = []; actions = []; strokeCount = 0; drawingRevision += 1
+        changed()
+    }
+
+    private func changed() {
+        version += 1
+        if blank {
+            debounce?.cancel()
+            taken = version
+            setCircuit(.empty, source: nil)
+            idleStrip()
+            return
+        }
+        if autoRead { if !reading { strip = "Reads when you pause"; schedule(0.9) } }
+        else { strip = deviceState.isReady ? "Press Read it in the cloud to have Gemini read this sketch." : "Press Read it in the cloud when you want this sketch read. Without the phone's model every read is a cloud call, so the app waits for you." }
+    }
+
+    private func schedule(_ seconds: Double) {
+        debounce?.cancel()
+        debounce = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            await self?.readSketchIfNeeded()
+        }
+    }
+
+    private func readSketchIfNeeded() async {
+        guard autoRead, !reading, version != taken, !blank, let image = exportSketch() else { return }
+        let v = version; taken = v
+        reading = true; strip = "Reading your sketch on this iPhone"
+        do {
+            let r = try await reader.read(image, where: .auto)
+            reading = false
+            if r.note != nil { deviceFailed = true }
+            apply(r, version: v, live: true)
+        } catch {
+            reading = false
+            strip = "The model stopped: \(error.localizedDescription) It tries again after your next stroke."
+        }
+        if version != taken && autoRead { schedule(0.4) }
+    }
+
+    func readInCloud() async {
+        let image: CGImage?
+        if mode == .draw { image = blank ? nil : exportSketch() } else { image = photo.flatMap { Self.normalised($0) } }
+        guard let image, !reading else { return }
+        let v = version
+        reading = true; strip = "Gemini in the cloud is reading this"
+        do { let r = try await reader.read(image, where: .cloud); reading = false; apply(r, version: v, live: mode == .draw) }
+        catch { reading = false; strip = "The cloud read stopped: \(error.localizedDescription)" }
+    }
+
+    private func apply(_ r: ReadOutcome, version v: Int, live: Bool) {
+        if r.source == .device { tally.device += 1 } else { tally.cloud += 1 }
+        tally.last = r.seconds
+        let place = (r.source == .device ? "on this iPhone" : "in the cloud") + " in " + num(r.seconds, 1) + " s"
+        if live && v != version { strip = "Read \(place), but you kept drawing. Reading again."; return }
+        let changedCircuit = !sameCircuit(r.circuit, circuit)
+        let info = SourceInfo(source: r.source, model: r.model, seconds: r.seconds, escalated: r.escalated)
+        if changedCircuit { setCircuit(r.circuit, source: info) } else { source = info }
+        var t = r.circuit.chain.isEmpty ? "No parts found yet, read \(place). Draw the battery, then the parts along the loop."
+            : changedCircuit ? "Board rebuilt from a read \(place)." : "Read \(place): the same circuit."
+        if r.escalated { t = "The phone's model saw a split or a part it does not know, so Gemini 3.8 Flash read it in the cloud. " + t }
+        if r.beyond && !r.escalated && r.source == .cloud { t += " It saw a split in the wire, or a part this version does not lay out yet." }
+        if let note = r.note { t += " " + note + " After you change the drawing, tap Read it in the cloud." }
+        strip = t
+    }
+
+    private func idleStrip() {
+        switch deviceState {
+        case .ready: strip = "Draw the battery and the loop. After each pause the model on this iPhone reads the sketch and the board rebuilds itself."
+        case .noVision: strip = "Apple's model on this iPhone cannot see pictures, so the sketch is read in the cloud when you ask."
+        case .unavailable(let why): strip = why + ", so the sketch is read in the cloud when you ask."
+        }
+    }
+
+    private func modeChanged() {
+        handoff = nil
+        if mode == .draw {
+            if blank { setCircuit(.empty, source: nil); idleStrip() } else { version += 1; taken = -1; if autoRead { schedule(0.2) } }
+        } else {
+            debounce?.cancel()
+            if photo == nil { setCircuit(.empty, source: nil) }
+        }
+    }
+
+    // MARK: photos
+
+    func readPhoto(_ ui: UIImage) async {
+        photo = ui; handoff = nil
+        guard let image = Self.normalised(ui), !reading else { return }
+        reading = true
+        do {
+            let r = try await reader.read(image, where: .auto)
+            reading = false
+            apply(r, version: version, live: false)
+            if r.circuit.chain.isEmpty { handoff = "No parts were found in this picture. Try a sharper photo, or draw the circuit on the paper." }
+        } catch {
+            reading = false
+            setCircuit(.empty, source: nil)
+            handoff = "The drawing could not be read: \(error.localizedDescription)"
+        }
+    }
+
+    func readExample(_ name: String) async {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let ui = UIImage(contentsOfFile: url.path) else { return }
+        await readPhoto(ui)
+    }
+
+    // MARK: pictures for the model
+
+    static let labelPointSize: CGFloat = 24
+    static func labelFont(_ size: CGFloat) -> UIFont { UIFont(name: "Noteworthy-Bold", size: size) ?? .boldSystemFont(ofSize: size) }
+
+    /// The ink on plain white, 1000 px wide, as the web app exports it.
+    func exportSketch() -> CGImage? {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return nil }
+        let scale = 1000 / canvasSize.width
+        let size = CGSize(width: 1000, height: (canvasSize.height * scale).rounded())
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            ink = drawing.image(from: CGRect(origin: .zero, size: canvasSize), scale: scale)
+        }
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            ink.draw(in: CGRect(origin: .zero, size: size))
+            let attrs: [NSAttributedString.Key: Any] = [.font: Self.labelFont(Self.labelPointSize * scale), .foregroundColor: Ink.biroUI]
+            for l in labels {
+                let s = NSString(string: l.text), sz = s.size(withAttributes: attrs)
+                s.draw(at: CGPoint(x: l.point.x * scale - sz.width / 2, y: l.point.y * scale - sz.height / 2), withAttributes: attrs)
+            }
+        }
+        return image.cgImage
+    }
+
+    /// A photo the right way up, on white, at most 1024 px on its long side.
+    static func normalised(_ ui: UIImage, max side: CGFloat = 1024) -> CGImage? {
+        let k = min(1, side / Swift.max(ui.size.width, ui.size.height))
+        let size = CGSize(width: (ui.size.width * k).rounded(), height: (ui.size.height * k).rounded())
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            ui.draw(in: CGRect(origin: .zero, size: size))
+        }.cgImage
+    }
+}

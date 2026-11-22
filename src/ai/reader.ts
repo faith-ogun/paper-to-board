@@ -16,13 +16,12 @@ import { READ_CREATE_OPTIONS } from './device';
 /** Where an answer came from. */
 export type Where = 'on_device' | 'in_cloud';
 
-/** Falls back here when the device cannot read. Runs without billing on the Gemini Developer API. */
+/** Falls back here when the device cannot read: small, quick (about 1.4 s) and a fraction of a cent. */
 export const CLOUD_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-/** Used when the person sends a hard drawing to the cloud on purpose. The same small model as the fallback,
-    but the picture goes at full size, which is what the on-device model cannot see. Checked 16 Nov: on this
-    project without billing, gemini-3.8-flash and gemini-3.6-flash never answer (503 "deadline expired" after
-    three minutes) and gemini-3.5-flash takes about 15 s even for one word, so the lite model is the one. */
-export const CLOUD_READ_MODEL = 'gemini-3.5-flash-lite';
+/** Used when the on-device model says a drawing is beyond it, or the person asks: the bigger model, with
+    the picture at full size, which is what the on-device model cannot see. Answers in about 2 s on the
+    Agent Platform backend (21 Nov 2026); on the Developer API without billing it never answered. */
+export const CLOUD_READ_MODEL = 'gemini-3.8-flash';
 /** A read that takes longer than this has failed; the SDK default is three minutes. */
 const REQUEST_OPTIONS = { timeout: 45_000 };
 
@@ -37,23 +36,22 @@ export interface ReadResult {
   raw: string;
 }
 
-/** The same schema for the cloud, in the SDK's own Schema form. */
+/** The same compact schema for the cloud, in the SDK's own Schema form. */
 const cloudSchema = Schema.object({
   properties: {
-    supply_volts: Schema.number(),
-    parts: Schema.array({
+    v: Schema.number(),
+    p: Schema.array({
       items: Schema.object({
         properties: {
-          kind: Schema.enumString({ enum: ['resistor', 'led', 'button'] }),
-          value: Schema.string(),
-          colour: Schema.string(),
-          forward: Schema.boolean(),
+          k: Schema.enumString({ enum: ['r', 'l', 'b'] }),
+          x: Schema.string(),
+          c: Schema.string(),
+          f: Schema.boolean(),
         },
-        optionalProperties: ['value', 'colour', 'forward'],
+        optionalProperties: ['x', 'c', 'f'],
       }),
     }),
-    other_branches: Schema.boolean(),
-    confidence: Schema.enumString({ enum: ['high', 'low'] }),
+    m: Schema.boolean(),
   },
 });
 
@@ -66,7 +64,7 @@ function hybridModel(): GenerativeModel {
     mode: InferenceMode.PREFER_ON_DEVICE,
     inCloudParams: {
       model: CLOUD_FALLBACK_MODEL,
-      generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema, temperature: 0.1 },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema },
     },
     onDeviceParams: {
       createOptions: READ_CREATE_OPTIONS,
@@ -81,7 +79,7 @@ function cloudModel(): GenerativeModel {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {
       model: CLOUD_READ_MODEL,
-      generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema, temperature: 0.1 },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema },
     },
   }, REQUEST_OPTIONS);
   return cloudOnly;

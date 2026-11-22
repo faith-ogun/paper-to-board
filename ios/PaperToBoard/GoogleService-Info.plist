@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>AIzaSyASTGg0GY7PgUZa1fqWl3sR3_Ss_0j_AlY</string>
+	<key>GCM_SENDER_ID</key>
+	<string>236705205484</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>app.papertoboard.ios</string>
+	<key>PROJECT_ID</key>
+	<string>paper-to-board</string>
+	<key>STORAGE_BUCKET</key>
+	<string>paper-to-board.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:236705205484:ios:7f2c4241a2132fc354e9c9</string>
+</dict>
+</plist>

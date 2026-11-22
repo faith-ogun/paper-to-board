@@ -30,11 +30,11 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/on--device-Gemini_Nano-1f3c9e" alt="Reads on the device with Gemini Nano">
-  <img src="https://img.shields.io/badge/cloud-gemini--3.5--flash--lite-0e8f85" alt="Falls back to gemini-3.5-flash-lite in the cloud">
+  <img src="https://img.shields.io/badge/cloud-3.5_Flash--Lite_·_3.8_Flash-0e8f85" alt="Falls back to Gemini 3.5 Flash-Lite in the cloud, and sends hard drawings to 3.8 Flash">
   <img src="https://img.shields.io/badge/Firebase-AI_Logic_hybrid-FFCA28" alt="Firebase AI Logic in hybrid mode">
   <img src="https://img.shields.io/badge/tests-99_passing-2ea043" alt="99 tests passing">
   <img src="https://img.shields.io/badge/App_Check-enforced-5D6B7A" alt="App Check enforced on every call">
-  <img src="https://img.shields.io/badge/billing_account-none-5D6B7A" alt="Runs with no billing account">
+  <img src="https://img.shields.io/badge/cloud_read-a_hundredth_of_a_cent-5D6B7A" alt="A cloud read costs about a hundredth of a cent; a device read costs nothing">
 </p>
 
 <p align="center">
@@ -65,7 +65,8 @@ server, a login or a bill.
    a battery, a zigzag with "390" beside it, a triangle for the LED. Or photograph a drawing that
    already exists, on paper, a whiteboard or a textbook page.
 2. **The model on your computer reads it.** After every pause of the pen, the page exports the
-   ink as a plain PNG and asks Firebase AI Logic for a reading in `PREFER_ON_DEVICE` mode. Gemini
+   ink as a plain PNG and asks Firebase AI Logic for a reading in `PREFER_ON_DEVICE` mode; it
+   works with no connection at all. Gemini
    Nano, the model inside Chrome, answers with structured JSON against a schema: the supply
    voltage, the parts in the order the current meets them, each value as written, each LED's
    colour and direction, and whether it saw a split wire or a part it does not know. One read at
@@ -74,16 +75,18 @@ server, a login or a bill.
    resistor; the verdict is GO, CHECK or STOP with the arithmetic shown and a one-tap fix (the
    next standard resistor value). Code places every part on a half-size breadboard, writes the
    steps, the parts list and a share link that holds the whole circuit inside itself.
-4. **The cloud, only when the device cannot.** No built-in model in this browser, or a drawing
-   beyond the small model (branches, chips, low confidence): the same Firebase call goes to
-   `gemini-3.5-flash-lite` instead, behind App Check, and the page says which one answered. Live
+4. **The cloud, only when the device cannot.** No built-in model in this browser, and the same
+   Firebase call goes to Gemini 3.5 Flash-Lite in the cloud instead. A drawing the small model
+   says is beyond it (a split wire, a part it does not know) goes once, automatically, to the
+   bigger Gemini 3.8 Flash, which sees the picture at full size. Both behind App Check, and the
+   page says which one answered. Live
    reading as you draw stays on the device; without one, the sketch is read when you press the
    button, so the cloud is never called in a loop.
 
 ## What moves on the screen
 
 Draw the loop and the strip under the paper says "Reading your sketch on this computer", then
-"Board rebuilt from a read on this computer in 6.0 s". The breadboard on the right fills in, the
+"Board rebuilt from a read on this computer in 3.6 s". The breadboard on the right fills in, the
 safety check flips from STOP to GO the moment you correct a wrong value, and the first step appears
 with the hole it names highlighted on the board. A running tally beside the
 paper counts the reads that stayed on the computer and the reads that went to the cloud, which
@@ -98,7 +101,7 @@ eleven languages, from the same on-device model when it knows the language.
 | The live loop (`src/live.ts`) | Waits 900 ms of stillness, reads once, never twice at once, reads again once if the sketch changed meanwhile. Automatic only when the on-device model is present. |
 | The reader (`src/ai/reader.ts`) | One `getGenerativeModel` call in `PREFER_ON_DEVICE` mode with a JSON schema for both ends; the response says whether the device or the cloud answered. |
 | The engine (`src/engine/`) | Ohm's law, the E12 resistor series, colour bands, breadboard placement, the steps, the share link. Plain functions with tests. |
-| Firebase | AI Logic on the Gemini Developer API (no billing account), App Check (a debug token on localhost, reCAPTCHA Enterprise on the public site), Hosting. |
+| Firebase | AI Logic on the Gemini API in Google Cloud (the Agent Platform, global endpoint; about a hundredth of a cent a cloud read, with a €5 monthly budget alert), App Check (a debug token on localhost, reCAPTCHA Enterprise on the public site), Hosting. |
 
 Read it top to bottom: the page collects ink or a photo, the loop decides when to ask, the reader
 asks Firebase once and gets a labelled answer, the engine turns that answer into a verdict and a
@@ -140,12 +143,15 @@ drawing is the opposite case: thick lines and big labels are what the small mode
 nobody, on the device or off it, turns a sketch into a breadboard. So the canvas went in. The
 paper is read after every pause, one read at a time, and the board rebuilds itself as you draw.
 That loop is only sensible when a read is free and private, which is the whole argument for doing
-it on the device. Run for real on the same machine later that day, a sketch took 6 to 9 s a read,
-and a complete loop with a value written beside the resistor was read correctly every time.
+it on the device. Run for real on the same machine later that day, a sketch took 6 to 9 s a read.
+On 21 November the answer the model is asked for was cut to a compact shape with one-letter
+keys, which brought a read down to 3 to 4 s, and the worked example was taken out of the prompt,
+because the small model had been repeating the example back for drawings that had no parts.
 
-Two things were found on the way and are recorded here so nobody rediscovers them. On a project
-with no billing account, the larger cloud models never answer (a 503 after three minutes), so the
-cloud read uses the lite model at full picture size with a 45 s timeout. And a page can be pretty
+Two things were found on the way and are recorded here so nobody rediscovers them. On the Gemini
+Developer API without a billing account, the larger cloud models never answer (a 503 after three
+minutes), and with one they ask for prepaid credits; the Gemini API in Google Cloud answers in two
+seconds and bills the project, so that is the backend, with a 45 s timeout on every cloud read. And a page can be pretty
 and still have too much on it: share and print became two icons, the step list folds away, the
 explanation of the hybrid split moved to its own [Technology](technology.html) page, and the
 paper got the screen to itself.
@@ -157,14 +163,15 @@ paper got the screen to itself.
   Parallel branches are the next thing being built.
 - **A plan for your bench.** Code lays out a half-size board and writes the steps. Nothing looks
   at your bench while you build; the printed handout and the share link go with you instead.
-- **The small model fills in what it cannot see.** Draw only a battery and a wire and it will
-  often report a resistor and an LED anyway, with confidence. The reading is reliable once the
-  loop is complete and the value is written large, and every part is shown for you to correct.
+- **A gap in the wire reads as a part.** A closed loop with only a battery reads as no parts, but
+  leave a gap where a part will go and the small model may name a part for it before you draw
+  one. The next read after you draw the part corrects it, and every part is shown for you to
+  correct by hand.
 - **Arithmetic, with stated assumptions.** The check uses a 20 mA LED target, typical forward
   voltages per colour and a 0.25 W kit resistor. It does not know your particular LED's datasheet.
 - **Measured on one machine.** The timings above are from one MacBook running Chrome 157 on
-  16 November 2026 (3.2 to 3.8 s for the example drawings, 6 to 9 s for a sketch on the paper),
-  and from a cloud read of 1.3 to 2.3 s on the same day. Yours will differ.
+  16 and 21 November 2026 (3 to 4 s for a sketch on the paper once the answer shape was made
+  compact; 6 to 9 s before), and from a cloud read of 1.3 to 2.3 s. Yours will differ.
 - **Not filmed yet.** The video is the open item at the top of this file.
 
 ## Repo layout
@@ -188,7 +195,7 @@ prototype/            the single-file prototype the engine was ported from
 | Layer | Technology |
 |---|---|
 | On the device | Gemini Nano through Chrome's Prompt API, via the Firebase AI Logic SDK |
-| In the cloud | gemini-3.5-flash-lite on the Gemini Developer API, through Firebase AI Logic |
+| In the cloud | Gemini 3.5 Flash-Lite as the fallback and 3.8 Flash for hard drawings, on the Gemini API in Google Cloud, through Firebase AI Logic |
 | Trust | Firebase App Check (debug token locally, reCAPTCHA Enterprise in production) |
 | Page | Vite 8, TypeScript 5, Vitest 5, no framework |
 | Hosting | Firebase Hosting, static files from `dist/` |

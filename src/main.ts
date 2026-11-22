@@ -292,8 +292,12 @@ async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
     const r = await readDrawing(blob, where);
     setCircuit(r.circuit, sourceOf(r));
     const beyond = r.branches || r.unsure || !r.circuit.chain.length;
-    if (r.source === 'on_device' && beyond) {
-      handoff('<p><b>This one is beyond the on-device model.</b> ' + (r.branches ? 'It saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons. ' : '') + (r.unsure ? 'It was not sure of its reading. ' : '') + (!r.circuit.chain.length ? 'It found no parts. ' : '') + 'Below is its best reading; tap a part to correct it, or ask the bigger model.</p><p>' + CLOUD_BTN + '</p>');
+    if (r.source === 'on_device' && beyond && navigator.onLine && where === 'auto') {
+      handoff('<p><b>This one is beyond the on-device model</b>' + (r.branches ? ': it saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons' : !r.circuit.chain.length ? ': it found no parts' : '') + ', so Gemini in the cloud is reading it now.</p>');
+      await readWith(blob, 'cloud');
+      return;
+    } else if (r.source === 'on_device' && beyond) {
+      handoff('<p><b>This one is beyond the on-device model.</b> ' + (r.branches ? 'It saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons. ' : '') + (!r.circuit.chain.length ? 'It found no parts. ' : '') + 'Below is its best reading; tap a part to correct it, or ask the bigger model.</p><p>' + CLOUD_BTN + '</p>');
     } else if (r.source === 'in_cloud' && r.branches) {
       handoff('<p><b>The cloud model saw more than one loop</b>, or parts this version does not lay out yet. It is listed below as one loop; tap a part to correct it. Branches are the next thing being built.</p>');
     } else if (r.source === 'in_cloud' && !r.circuit.chain.length) {
@@ -359,10 +363,16 @@ function applyLive(r: ReadResult, version: number): void {
   let t = !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
     : changed ? 'Board rebuilt from a read ' + where + '.' : 'Read ' + where + ': the same circuit.';
   if (r.branches) t += ' It saw a split in the wire, or a part it does not know.';
-  if (r.unsure) t += ' It was not sure of this reading.';
   strip(r.source === 'on_device' ? 'dev' : 'cloud', t);
   renderTally();
+  // The hybrid rule, acted on: when the small model says the drawing is beyond it (a split wire, a part
+  // it does not know), the same sketch goes to the bigger model in the cloud, once, and the page says so.
+  if (r.source === 'on_device' && r.branches && navigator.onLine && escalatedFor !== version) {
+    escalatedFor = version;
+    void liveCloudRead('The model on this computer saw a split or a part it does not know, so Gemini in the cloud is reading the same sketch.');
+  }
 }
+let escalatedFor = -1;
 const live = new LiveLoop<ReadResult>({
   settleMs: 900, minGapMs: 400, busy: () => sketch.drawing,
   run: async () => readDrawing(await sketch.toPng(EXPORT_PX), 'auto'),
@@ -386,10 +396,11 @@ sketch.onChange = (v) => {
   else strip('cloud', 'Press Read it in the cloud when you want this sketch read. Without an on-device model every read is a cloud call, so the page waits for you.');
   renderTally();
 };
-async function liveCloudRead(): Promise<void> {
+async function liveCloudRead(reason = 'Gemini in the cloud is reading your sketch'): Promise<void> {
   if (sketch.model.blank) return;
+  if (!navigator.onLine) { strip('cloud', 'No internet connection, so the cloud cannot read this sketch. Reads on this computer carry on.'); return; }
   const b = $<HTMLButtonElement>('#liveCloud');
-  b.disabled = true; paper.classList.add('reading'); strip('live cloud', 'Gemini in the cloud is reading your sketch');
+  b.disabled = true; paper.classList.add('reading'); strip('live cloud', reason);
   try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX), 'cloud'), sketch.model.version); }
   catch (e) { strip('cloud', 'The cloud read stopped: ' + esc(friendly(e))); }
   finally { b.disabled = false; paper.classList.remove('reading'); }
@@ -440,6 +451,17 @@ $('#undo').onclick = () => sketch.undo();
 $('#clearSketch').onclick = () => sketch.clear();
 $('#liveCloud').onclick = () => void liveCloudRead();
 document.addEventListener('visibilitychange', () => live.setEnabled(liveAuto()));
+/* Offline: the on-device path needs no network, so the page keeps working; only the cloud button rests. */
+function renderOnline(): void {
+  const off = !navigator.onLine;
+  $<HTMLButtonElement>('#liveCloud').disabled = off;
+  if (off && state.device === 'available') { $('#engineDot').className = 'dot dev'; $('#engineText').textContent = 'Offline: the on-device model reads, nothing leaves this computer'; }
+  else renderEngine();
+}
+window.addEventListener('online', renderOnline);
+window.addEventListener('offline', renderOnline);
+/* The app shell is cached by a service worker on the public site, so the paper and the on-device read open with no connection after the first visit. */
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('[sw]', e));
 const exWrap = $('#examples');
 EXAMPLES.forEach((ex) => {
   const b = document.createElement('button');

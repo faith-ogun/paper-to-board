@@ -1,0 +1,2 @@
+// Development settings. The App Check debug token is read from Secrets.xcconfig, which is not in git.
+#include? "Secrets.xcconfig"

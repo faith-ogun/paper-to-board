@@ -1,0 +1,81 @@
+# The iPhone app. Generate the Xcode project with: xcodegen generate  (brew install xcodegen)
+name: PaperToBoard
+options:
+  bundleIdPrefix: app.papertoboard
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 13.2.0
+targets:
+  PaperToBoard:
+    type: application
+    platform: iOS
+    sources:
+      - path: PaperToBoard
+    dependencies:
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseAppCheck
+      - package: Firebase
+        product: FirebaseAILogic
+    info:
+      path: PaperToBoard/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        PTBAppCheckDebugToken: $(PTB_APPCHECK_DEBUG_TOKEN)
+    configFiles:
+      Debug: Config/Debug.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.papertoboard.ios
+        INFOPLIST_KEY_NSCameraUsageDescription: Paper to Board reads a photo of your circuit drawing, on this iPhone where it can.
+        PRODUCT_NAME: PaperToBoard
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Paper to Board
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+        MARKETING_VERSION: "1.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: NO
+      configs:
+        # App Attest is the App Check provider in release builds (TestFlight and the App Store).
+        Release:
+          CODE_SIGN_ENTITLEMENTS: PaperToBoard/PaperToBoard.entitlements
+  PaperToBoardTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PaperToBoardTests
+    dependencies:
+      - target: PaperToBoard
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.papertoboard.ios.tests
+schemes:
+  PaperToBoard:
+    build:
+      targets:
+        PaperToBoard: all
+        PaperToBoardTests: [test]
+    run:
+      config: Debug
+    archive:
+      config: Release
+    test:
+      config: Debug
+      targets: [PaperToBoardTests]
