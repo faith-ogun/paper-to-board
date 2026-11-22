@@ -32,7 +32,7 @@
   <img src="https://img.shields.io/badge/on--device-Gemini_Nano-1f3c9e" alt="Reads on the device with Gemini Nano">
   <img src="https://img.shields.io/badge/cloud-3.5_Flash--Lite_·_3.8_Flash-0e8f85" alt="Falls back to Gemini 3.5 Flash-Lite in the cloud, and sends hard drawings to 3.8 Flash">
   <img src="https://img.shields.io/badge/Firebase-AI_Logic_hybrid-FFCA28" alt="Firebase AI Logic in hybrid mode">
-  <img src="https://img.shields.io/badge/tests-99_passing-2ea043" alt="99 tests passing">
+  <img src="https://img.shields.io/badge/tests-101_passing-2ea043" alt="101 tests passing">
   <img src="https://img.shields.io/badge/App_Check-enforced-5D6B7A" alt="App Check enforced on every call">
   <img src="https://img.shields.io/badge/cloud_read-a_hundredth_of_a_cent-5D6B7A" alt="A cloud read costs about a hundredth of a cent; a device read costs nothing">
 </p>
@@ -117,7 +117,7 @@ steps say are decided by code that gives the same answer every time, and that co
 npm install
 npm run dev
 
-# The engine tests (99), and a production build into dist/
+# The engine tests (101), and a production build into dist/
 npm test
 npm run build
 ```
@@ -186,7 +186,7 @@ src/ui/sketch.ts      the canvas: pen, label, rubber, undo, export
 src/ai/reader.ts      one Firebase AI Logic call, device first
 src/ai/reading.ts     the prompt, the schema, the normaliser
 src/engine/           Ohm's law, E12, bands, placement, steps, share
-tests/                99 tests over the engine, the loop and the sketch
+tests/                101 tests over the engine, the loop and the sketch
 prototype/            the single-file prototype the engine was ported from
 ```
 
