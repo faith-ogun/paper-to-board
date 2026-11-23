@@ -38,16 +38,11 @@ let bandHex: [String: UInt32] = ["black": 0x1B1B1B, "brown": 0x7B4A1F, "red": 0x
 struct BrandMark: View {
     var size: CGFloat = 30
     var body: some View {
-        Canvas { ctx, s in
-            let k = s.width / 32
-            ctx.fill(Path(roundedRect: CGRect(x: 2 * k, y: 2 * k, width: 28 * k, height: 28 * k), cornerRadius: 8 * k), with: .color(Ink.biro))
-            var z = Path()
-            let pts: [(CGFloat, CGFloat)] = [(7, 16), (11, 16), (13, 11), (16, 21), (19, 11), (22, 21), (24, 16), (28, 16)]
-            z.move(to: CGPoint(x: pts[0].0 * k, y: pts[0].1 * k))
-            for p in pts.dropFirst() { z.addLine(to: CGPoint(x: p.0 * k, y: p.1 * k)) }
-            ctx.stroke(z, with: .color(.white), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: size, height: size)
+        Image("Mark")
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.23, style: .continuous))
         .accessibilityHidden(true)
     }
 }

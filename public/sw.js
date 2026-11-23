@@ -1,8 +1,8 @@
 /* Paper to Board's offline shell. The on-device read needs no network, so after one visit the paper,
    the engine and the board open with no connection; only the cloud step waits for one. Pages are
    fetched network-first so a new deploy shows up; hashed assets and fonts are cached as they arrive. */
-const SHELL = 'ptb-shell-v2';
-const PAGES = ['/', '/index.html', '/technology.html', '/privacy.html', '/favicon.png', '/icon-192.png', '/apple-touch-icon.png'];
+const SHELL = 'ptb-shell-v3';
+const PAGES = ['/', '/index.html', '/technology.html', '/privacy.html', '/favicon.png', '/icon-192.png', '/apple-touch-icon.png', '/mark.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(PAGES)).then(() => self.skipWaiting()));
 });
