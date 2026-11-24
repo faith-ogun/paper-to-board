@@ -333,6 +333,7 @@ footer a { color: var(--fg); font-weight: 800; }
 .flow .ink .n { fill: var(--on-ink); } .flow .ink .s { fill: var(--on-ink); opacity: .75; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
 @media (max-width: 940px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .stats { grid-template-columns: minmax(0, 1fr); } }
 .stat { display: flex; gap: 14px; align-items: center; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
 .stat b { display: block; font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
 .stat span:last-child { font-size: 13px; color: var(--soft); font-weight: 600; }
@@ -357,7 +358,7 @@ footer a { color: var(--fg); font-weight: 800; }
 .tech .testbox { margin-top: 14px; }
 
 /* Each job and where it runs (21 Nov). */
-.tech .modes { margin-top: 34px; }
+.tech .modes { display: block; margin-top: 34px; }
 .tech .modes .sec { font-size: 22px; gap: 12px; }
 .modes-table { margin-top: 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow-x: auto; }
 .modes-table table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 15.5px; }
@@ -367,3 +368,15 @@ footer a { color: var(--fg); font-weight: 800; }
 .modes-table td:first-child { font-weight: 700; width: 34%; }
 .modes-table td:nth-child(2) { white-space: nowrap; }
 .modes-table td:last-child { color: var(--soft); }
+
+/* Technology page: the iPhone app */
+.tech .iphone { margin-top: 34px; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px; padding: 26px; }
+@media (max-width: 860px) { .tech .iphone { grid-template-columns: minmax(0, 1fr); } }
+.tech .iphone .sec { font-size: 22px; gap: 12px; margin-bottom: 14px; }
+.iphone-text p { margin: 0 0 12px; font-size: 17px; color: var(--soft); }
+.iphone-text p:last-child { margin-bottom: 0; }
+.iphone-side { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.iphone-side .stat { box-shadow: none; }
+.iphone-side .stat span:last-child { font-size: 15px; }
+.iphone-side .btn { padding: 13px 18px; font-size: 16px; font-weight: 800; }
+.iphone-side .note { margin: 0; font-size: 15px; color: var(--soft); }

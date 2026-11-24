@@ -17,10 +17,10 @@
 </p>
 
 <p align="center">
-  <b>#BuildHybridAI 2026</b>&nbsp;·&nbsp;Firebase AI Logic, hybrid mode&nbsp;·&nbsp;Web, in Chrome with the built-in model
+  <b>#BuildHybridAI 2026</b>&nbsp;·&nbsp;Firebase AI Logic, hybrid mode&nbsp;·&nbsp;Web, in Chrome with the built-in model&nbsp;·&nbsp;iPhone, with Apple's model
 </p>
 <p align="center">
-  <b>Live:</b> <a href="https://paper-to-board.web.app">paper-to-board.web.app</a>&nbsp;·&nbsp;<b>Video:</b> <i>link on submission</i>
+  <b>Live:</b> <a href="https://paper-to-board.web.app">paper-to-board.web.app</a>&nbsp;·&nbsp;<b>iPhone:</b> <a href="https://testflight.apple.com/join/Gkk7Ma4K">TestFlight</a>&nbsp;·&nbsp;<b>Video:</b> <i>link on submission</i>
 </p>
 
 <p align="center">
@@ -93,6 +93,25 @@ paper counts the reads that stayed on the computer and the reads that went to th
 for most drawings stays at zero. "Explain this circuit" streams a beginner's explanation in any of
 eleven languages, from the same on-device model when it knows the language.
 
+## On the iPhone
+
+The same idea runs as an iPhone app, installed through
+[TestFlight](https://testflight.apple.com/join/Gkk7Ma4K) on iOS 27 or later. You draw on ruled
+paper with your finger, or photograph a drawing, and Apple's model on the phone reads it: from
+iOS 27 that model can look at pictures, and it answers the same typed question as Chrome's model.
+When the phone has no model, or its read fails, Gemini in the cloud answers through Firebase AI
+Logic for iOS, whose `GeminiLanguageModel` plugs into the same Apple `LanguageModelSession`, so
+both sides return the same typed answer. iOS has no hybrid switch like `PREFER_ON_DEVICE`, so the
+app makes that choice itself, by the web page's rule: the phone first, Gemini 3.5 Flash-Lite when
+the phone cannot, Gemini 3.8 Flash when the phone says the drawing is beyond it. If the phone's
+model fails once, live reading stops and the cloud reads only when you tap, so a broken model never
+turns into a stream of paid reads.
+
+The check, the board and the steps are the web engine ported line for line to Swift, with 34
+tests, and App Check uses App Attest, so only the genuine app can reach the cloud. On an iPhone 17
+Pro Max (iOS 27.0.1, 21 November 2026), Apple's model read 4 of 5 test drawings fully right, at
+2.5 to 4.2 s a read.
+
 ## Architecture
 
 | Layer | What |
@@ -120,13 +139,19 @@ npm run dev
 # The engine tests (101), and a production build into dist/
 npm test
 npm run build
+
+# The iPhone app (Xcode 27.2 and XcodeGen; iOS 27 or later)
+cd ios && xcodegen generate && open PaperToBoard.xcodeproj
 ```
 
 The on-device path needs Chrome 148 or later with the built-in model downloaded (the page offers
 the download, and `chrome://on-device-internals` shows its state); any other browser reads
 through the cloud. On localhost, App Check uses a debug token that the browser console prints,
 registered once per browser in the Firebase console; the public site uses reCAPTCHA Enterprise,
-whose site key is read from `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` at build time.
+whose site key is read from `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` at build time. The iPhone app
+uses App Check's debug provider in Debug builds, with the token in `ios/Config/Secrets.xcconfig`
+(not in git), and App Attest in Release builds. The simulator on a Mac without Apple's vision
+model reads through the cloud.
 
 ## The journey
 
@@ -188,6 +213,7 @@ src/ai/reading.ts     the prompt, the schema, the normaliser
 src/engine/           Ohm's law, E12, bands, placement, steps, share
 tests/                101 tests over the engine, the loop and the sketch
 prototype/            the single-file prototype the engine was ported from
+ios/                  the iPhone app: SwiftUI, Apple's model, the engine in Swift
 ```
 
 ## Stack
@@ -199,6 +225,7 @@ prototype/            the single-file prototype the engine was ported from
 | Trust | Firebase App Check (debug token locally, reCAPTCHA Enterprise in production) |
 | Page | Vite 8, TypeScript 5, Vitest 5, no framework |
 | Hosting | Firebase Hosting, static files from `dist/` |
+| iPhone | SwiftUI and PencilKit; Apple's Foundation Models on the phone; Firebase AI Logic for iOS for Gemini; App Check with App Attest; TestFlight |
 
 ## License
 
