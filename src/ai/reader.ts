@@ -6,11 +6,15 @@
    (`inferenceSource`), and the page shows it.
 
    ONLY_IN_CLOUD: used only when the person asks for it, after the on-device model has said the drawing
-   is beyond it (branches, parts it does not know, or low confidence), or after it has failed. */
-import { getGenerativeModel, InferenceMode, InferenceSource, Schema, type GenerativeModel } from 'firebase/ai';
+   is beyond it (branches, parts it does not know, or low confidence), or after it has failed. That read
+   asks for the whole circuit as a netlist (netreading.ts), so any circuit can be read: a Raspberry Pi,
+   a transistor, a 555. */
+import { getGenerativeModel, InferenceMode, InferenceSource, Schema, ThinkingLevel, type GenerativeModel } from 'firebase/ai';
 import { ai } from '../firebase';
 import type { Circuit } from '../engine/types';
+import { toChain, type Netlist } from '../engine/net';
 import { READ_PROMPT, READ_JSON_SCHEMA, parseReading, fromModel } from './reading';
+import { NET_PROMPT, NET_KINDS, readNetlist } from './netreading';
 import { READ_CREATE_OPTIONS } from './device';
 
 /** Where an answer came from. */
@@ -27,6 +31,8 @@ const REQUEST_OPTIONS = { timeout: 45_000 };
 
 export interface ReadResult {
   circuit: Circuit;
+  /** The whole circuit, when it is more than one plain loop (read in the cloud as a netlist). */
+  net: Netlist | null;
   unsure: boolean;
   branches: boolean;
   source: Where;
@@ -55,6 +61,27 @@ const cloudSchema = Schema.object({
   },
 });
 
+/** The netlist for any circuit, read by the bigger cloud model. */
+const netSchema = Schema.object({
+  properties: {
+    v: Schema.number(),
+    parts: Schema.array({
+      items: Schema.object({
+        properties: {
+          id: Schema.string(),
+          k: Schema.enumString({ enum: [...NET_KINDS] }),
+          x: Schema.string(),
+          c: Schema.string(),
+        },
+        optionalProperties: ['x', 'c'],
+      }),
+    }),
+    nets: Schema.array({ items: Schema.array({ items: Schema.string() }) }),
+    u: Schema.array({ items: Schema.string() }),
+  },
+  optionalProperties: ['u'],
+});
+
 let hybrid: GenerativeModel | null = null;
 let cloudOnly: GenerativeModel | null = null;
 
@@ -79,7 +106,9 @@ function cloudModel(): GenerativeModel {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {
       model: CLOUD_READ_MODEL,
-      generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema },
+      // Low thinking: the same netlists as the default on five test drawings, at a median of about
+      // 6 s against 10 (24 Nov 2026; vault/50_Results/Whole-circuit reads in the cloud.md).
+      generationConfig: { responseMimeType: 'application/json', responseSchema: netSchema, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
     },
   }, REQUEST_OPTIONS);
   return cloudOnly;
@@ -101,13 +130,19 @@ export async function readDrawing(image: Blob, where: 'auto' | 'cloud' = 'auto')
   const model = where === 'cloud' ? cloudModel() : hybridModel();
   const data = await blobToBase64(image);
   const t0 = performance.now();
-  const result = await model.generateContent([READ_PROMPT, { type: 'inlineData', inlineData: { data, mimeType: image.type } }]);
+  const result = await model.generateContent([where === 'cloud' ? NET_PROMPT : READ_PROMPT, { type: 'inlineData', inlineData: { data, mimeType: image.type } }]);
   const ms = performance.now() - t0;
   const raw = result.response.text();
   const source: Where = result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on_device' : 'in_cloud';
   if (import.meta.env.DEV) console.debug('[reader]', source, where, Math.round(ms) + ' ms', raw);
+  const model2 = source === 'on_device' ? 'Gemini Nano' : where === 'cloud' ? CLOUD_READ_MODEL : CLOUD_FALLBACK_MODEL;
+  if (where === 'cloud') {
+    // The cloud reads the whole circuit. One plain loop goes back to the original board and steps.
+    const net = readNetlist(raw), chain = toChain(net);
+    return { circuit: chain ?? { volts: net.volts, chain: [] }, net: chain ? null : net, unsure: false, branches: !chain, source, model: model2, ms, raw };
+  }
   const reading = fromModel(parseReading(raw));
-  return { ...reading, source, model: source === 'on_device' ? 'Gemini Nano' : where === 'cloud' ? CLOUD_READ_MODEL : CLOUD_FALLBACK_MODEL, ms, raw };
+  return { ...reading, net: null, source, model: model2, ms, raw };
 }
 
 /** Asks Chrome to download the on-device model (about 4 GB, once). Progress is 0 to 1. */

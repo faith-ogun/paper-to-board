@@ -13,12 +13,12 @@ struct HowView: View {
                     Text("Apple's on-device model reads the drawing, because it is free, private and quick enough to run again after every pause of the pen. Plain code does everything that has a right answer. Gemini in the cloud, through Firebase AI Logic, reads only what the phone cannot, and the app always says which one answered.")
                         .foregroundStyle(Ink.soft)
                     row("On this iPhone", "iphone", Ink.biro, Ink.biroSoft, "Apple's on-device model turns the sketch or photo into a list of parts in order, again after every pause while you draw. Nothing leaves the phone and nothing is paid for.")
-                    row("Plain code", "curlybraces", Ink.ink, Ink.cream, "Ohm's law decides whether the circuit is safe. Code places every part on the board and writes the steps. The AI never says yes or no to a circuit.")
-                    row("The cloud, only when needed", "cloud", Ink.cloud, Ink.cloudSoft, "Gemini 3.5 Flash-Lite reads when the phone has no model; Gemini 3.8 Flash reads a drawing the phone says is beyond it. Both go through Firebase AI Logic, with App Check vouching for this app.")
+                    row("Plain code", "curlybraces", Ink.ink, Ink.cream, "Ohm's law and a circuit solver work out every current they can stand behind, and rules catch what numbers cannot: 5 V on a 3.3 V pin, a missing base resistor, grounds not joined. Code places every part on the board and writes the steps. The AI never says yes or no to a circuit.")
+                    row("The cloud, only when needed", "cloud", Ink.cloud, Ink.cloudSoft, "Gemini 3.5 Flash-Lite reads when the phone has no model. When a drawing is more than one loop, with a chip, a Raspberry Pi or a transistor in it, Gemini 3.8 Flash reads the whole circuit. Both go through Firebase AI Logic, with App Check vouching for this app.")
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Each job, and where it runs").font(.headline.weight(.black))
                         job("Reading the sketch after every pause", "On the iPhone", "Free, a few seconds, no connection needed")
-                        job("A drawing the phone says is beyond it", "Gemini 3.8 Flash, once, automatically", "The bigger model sees the picture at full size")
+                        job("A drawing the phone says is beyond it", "Gemini 3.8 Flash, once, automatically", "The bigger model reads the whole circuit: every part, its pins and every wire")
                         job("Read it in the cloud", "Gemini 3.8 Flash", "A second opinion when you ask")
                         job("No model on this iPhone", "Gemini 3.5 Flash-Lite", "The same prompt, picture and answer shape")
                     }

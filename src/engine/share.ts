@@ -1,6 +1,7 @@
 /* Share links: the whole circuit travels inside the URL fragment, so nothing is stored anywhere. */
 import type { Circuit, Part } from './types';
 import { isLedColour } from './units';
+import { fromNetModel, type Netlist } from './net';
 
 type Packed = { v: number; c: (string | number)[][] };
 
@@ -22,6 +23,27 @@ export function decode(s: string): Circuit | null {
     });
     const v = Number(o.v);
     return { volts: v > 0 ? v : 9, chain };
+  } catch {
+    return null;
+  }
+}
+
+/* Any circuit: the netlist travels the same way, under #n= instead of #c=. */
+type PackedNet = { v: number; p: [string, string, string, string?][]; n: string[][] };
+
+export function encodeNet(n: Netlist): string {
+  const o: PackedNet = { v: n.volts, p: n.parts.map((p): [string, string, string, string?] => (p.colour ? [p.id, p.kind, p.value, p.colour] : [p.id, p.kind, p.value])), n: n.nets };
+  return toB64Url(JSON.stringify(o));
+}
+
+export function decodeNet(s: string): Netlist | null {
+  try {
+    const o = JSON.parse(fromB64Url(s)) as Partial<PackedNet>;
+    if (!Array.isArray(o.p) || !Array.isArray(o.n)) return null;
+    const parts = o.p.slice(0, 60).map((x) => ({ id: String(x[0]), k: String(x[1]), x: String(x[2] ?? ''), c: x[3] ? String(x[3]) : '' }));
+    // The packed pins are already in their clean form; fromNetModel keeps them as they are.
+    const n = fromNetModel({ v: o.v, parts, nets: o.n.slice(0, 120) });
+    return n.parts.length ? n : null;
   } catch {
     return null;
   }

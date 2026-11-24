@@ -5,8 +5,15 @@ import { num, fmtV, fmtOhms, shortOhms, bands, parseOhms, LED_COLOURS, LED_HEX, 
 import { check } from './engine/check';
 import { place } from './engine/place';
 import { stepHTML, speakable, describe, explainText, partsList } from './engine/steps';
-import { encode, decode } from './engine/share';
+import { encode, decode, encodeNet, decodeNet } from './engine/share';
+import { KINDS, partName, type Netlist, type NetPart } from './engine/net';
+import { analyse, type NetVerdict } from './engine/analyse';
+import { netPartsList, describeNet, explainNetText, wires, wireText } from './engine/wiring';
+import { placeNet, netPlanSteps, type NetPlan } from './engine/netplace';
+import { netBoardSVG } from './ui/netboard';
 import { EXAMPLES, drawingSVG, svgToPngBlob, type Example } from './ui/drawings';
+import { NET_EXAMPLES, type NetExample } from './ui/netexamples';
+import { fromNetModel } from './engine/net';
 import { boardSVG } from './ui/board';
 import { $, q, esc, toast, reducedMotion } from './ui/dom';
 import { say, canSpeak, stopSpeaking } from './ui/speech';
@@ -33,19 +40,22 @@ interface State {
   c: Circuit; src: SourceInfo; step: number; sel: number; showAll: boolean; speak: boolean;
   ex: Example | null; plan: Plan; verdict: Verdict; photo: Blob | null; device: DeviceStatus; deviceText: boolean;
   mode: Mode; tally: Tally;
+  /** Any circuit beyond one plain loop, with its check and steps; null on the one-loop path. */
+  net: Netlist | null; nv: NetVerdict | null; nsteps: string[]; nplan: NetPlan | null; nex: NetExample | null;
 }
 const EMPTY = (): Circuit => ({ volts: 9, chain: [] });
 const state: State = {
   c: EMPTY(), src: { kind: 'blank' }, step: 0, sel: -1, showAll: false, speak: false,
   ex: null, plan: place(EMPTY()), verdict: check(EMPTY()), photo: null, device: 'no-api', deviceText: false,
   mode: 'draw', tally: emptyTally(),
+  net: null, nv: null, nsteps: [], nplan: null, nex: null,
 };
 
 /* ───────── the on-device model: is it there? ───────── */
 function renderEngine(progress?: number): void { paintEngine(state.device, { progress, textOnly: state.deviceText }); }
 function afterEngine(): void {
   const d = state.device;
-  $('#dropNote').textContent = d === 'available' ? 'JPEG or PNG. It is read on this computer and never uploaded.'
+  $('#dropNote').textContent = d === 'available' ? 'JPEG or PNG. A loop of resistors and LEDs is read on this computer and never uploaded; a circuit with a chip, a board or a branch is read by Gemini in the cloud.'
     : d === 'downloadable' || d === 'downloading' ? 'JPEG or PNG. Until the on-device model is downloaded, Gemini in the cloud reads it through Firebase.'
     : 'JPEG or PNG. This browser has no on-device model, so Gemini in the cloud reads it through Firebase.';
   const box = $('#deviceBox');
@@ -83,6 +93,7 @@ async function detectEngine(): Promise<void> {
 
 /* ───────── rendering ───────── */
 function setCircuit(c: Circuit, src: SourceInfo, keepStep = false): void {
+  state.net = null; state.nv = null;
   state.c = c; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
   $('#work').hidden = false; $('#more').hidden = false;
@@ -90,7 +101,18 @@ function setCircuit(c: Circuit, src: SourceInfo, keepStep = false): void {
 }
 function edited(c: Circuit): void { setCircuit(c, { ...state.src, edited: true }, true); }
 
+/** Any circuit: the netlist path. */
+function setNet(n: Netlist, src: SourceInfo, keepStep = false): void {
+  state.net = n; state.src = src; state.sel = -1;
+  if (!keepStep) state.step = 0;
+  $('#work').hidden = false; $('#more').hidden = false;
+  render();
+}
+function netEdited(n: Netlist): void { setNet(n, { ...state.src, edited: true }, true); }
+
 function render(): void {
+  if (state.net) { renderNet(); return; }
+  $('#addrow').hidden = state.mode === 'draw';
   const c = state.c, v = check(c);
   state.verdict = v; state.plan = place(c);
   if (state.step >= state.plan.items.length) state.step = state.plan.items.length - 1;
@@ -120,7 +142,7 @@ function renderSource(): void {
   if (s.edited) h += ' · edited by you';
   if (s.kind === 'example') h += ' <button class="btn small" id="readReal" type="button">Read it with the model</button>';
   el.innerHTML = h;
-  q('#readReal')?.addEventListener('click', () => void readExampleForReal(state.ex));
+  q('#readReal')?.addEventListener('click', () => { if (state.nex) void readNetExampleForReal(state.nex); else void readExampleForReal(state.ex); });
 }
 
 function chipHTML(p: Part, i: number): string {
@@ -214,7 +236,11 @@ function renderSteps(): void {
   $('#stepList').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => go(Number(b.dataset.s)); });
   if (state.speak && !locked) say(speakable(stepHTML(plan.items[state.step], c)));
 }
-function go(i: number): void { const n = state.plan.items.length; state.step = Math.max(0, Math.min(n - 1, i)); renderBoard(); renderSteps(); }
+function go(i: number): void {
+  const n = state.net ? state.nsteps.length : state.plan.items.length;
+  state.step = Math.max(0, Math.min(n - 1, i));
+  if (state.net) { renderNetBoard(); renderNetSteps(); } else { renderBoard(); renderSteps(); }
+}
 
 function renderParts(): void {
   const rows = partsList(state.c), ul = $('#parts');
@@ -227,6 +253,99 @@ function renderExplain(v: Verdict): void {
   $('#explain').textContent = explainText(state.c, v);
   $('#explainOut').textContent = ''; $('#explainSrc').textContent = '';
   $<HTMLButtonElement>('#explainBtn').disabled = v.level === 'stop' || v.level === 'wait';
+}
+
+/* ───────── any circuit ───────── */
+const KIND_DOT: Partial<Record<string, string>> = { resistor: '#b49a63', led: '#ff3b30', board: '#2f9e5b', servo: '#1f63c6', motor: '#596069', npn: '#22262c', pnp: '#22262c', nmos: '#22262c', pmos: '#22262c', battery: '#d62828' };
+function netChip(p: NetPart, i: number): string {
+  const sel = i === state.sel ? ' sel' : '';
+  const label = p.kind === 'resistor' ? p.id + ' ' + (p.ohms ? fmtOhms(p.ohms) : '?') : p.kind === 'led' ? p.id + ' ' + cap(p.colour ?? 'red') + ' LED' : p.kind === 'board' ? partName(p) : p.kind === 'battery' ? '+ ' + fmtV(p.volts ?? 9) : p.id + ' ' + (p.value || KINDS[p.kind].name);
+  const dot = p.kind === 'led' ? LED_HEX[p.colour ?? 'red'] : KIND_DOT[p.kind] ?? '#8a8473';
+  const bad = state.nv?.findings.some((f) => f.level === 'stop' && f.parts.includes(p.id)) ? ' bad' : '';
+  return '<button class="chip' + sel + bad + '" data-n="' + i + '" type="button" aria-label="' + esc(partName(p)) + ', tap to edit"><span class="mini-led" style="background:' + dot + '" aria-hidden="true"></span>' + esc(label) + '</button>';
+}
+function renderNetChips(): void {
+  const n = state.net!;
+  const ws = wires(n);
+  $('#chain').innerHTML = '<div class="netparts">' + n.parts.map((p, i) => netChip(p, i)).join('') + '</div>' +
+    '<details class="conns"><summary>' + ws.length + ' connections, as read</summary><ol>' + ws.map((w) => '<li>' + esc(wireText(n, w)) + '</li>').join('') + '</ol></details>';
+  $('#chain').querySelectorAll<HTMLButtonElement>('button[data-n]').forEach((b) => {
+    b.onclick = () => { const i = Number(b.dataset.n); state.sel = state.sel === i ? -1 : i; renderNetChips(); renderNetEditor(); };
+  });
+}
+function renderNetEditor(): void {
+  const ed = $('#editor'), n = state.net!, i = state.sel;
+  if (i < 0 || !n.parts[i]) { ed.hidden = true; ed.innerHTML = ''; return; }
+  const p = n.parts[i];
+  ed.hidden = false;
+  let h = '<span class="ok">' + esc(partName(p)) + '</span>';
+  if (p.kind === 'resistor') h += '<label>Value (for example 390 or 4k7)<input id="edR" value="' + esc(p.ohms ? shortOhms(p.ohms) : '') + '"></label>';
+  if (p.kind === 'led') h += '<label>Colour<select id="edC">' + LED_COLOURS.map((x) => '<option' + (x === p.colour ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>';
+  if (p.kind === 'battery') h += '<label>Voltage<input id="edV" type="number" min="1" max="48" step="0.5" value="' + (p.volts ?? n.volts) + '"></label>';
+  h += '<button class="btn small" id="edDel" type="button">Remove</button><button class="btn small" id="edDone" type="button">Done</button>';
+  ed.innerHTML = h;
+  const upd = (fn: (q: NetPart, m: Netlist) => void): void => { const m = clone(state.net!); fn(m.parts[i], m); const keep = state.sel; netEdited(m); state.sel = keep; renderNetChips(); renderNetEditor(); };
+  const edR = q<HTMLInputElement>('#edR');
+  if (edR) edR.onchange = () => { const v = parseOhms(edR.value); if (v > 0) upd((x) => { x.ohms = v; x.value = shortOhms(v); }); };
+  const edC = q<HTMLSelectElement>('#edC');
+  if (edC) edC.onchange = () => upd((x) => { x.colour = edC.value as NetPart['colour']; });
+  const edV = q<HTMLInputElement>('#edV');
+  if (edV) edV.onchange = () => { const v = parseFloat(edV.value); if (v > 0 && v <= 48) upd((x, m) => { x.volts = v; m.volts = v; }); };
+  $('#edDel').onclick = () => {
+    const m = clone(state.net!), id = m.parts[i].id;
+    m.parts.splice(i, 1);
+    m.nets = m.nets.map((w) => w.filter((r) => !r.startsWith(id + '.'))).filter((w) => w.length);
+    state.sel = -1; netEdited(m);
+  };
+  $('#edDone').onclick = () => { state.sel = -1; renderNetChips(); renderNetEditor(); };
+}
+function renderNetVerdict(v: NetVerdict): void {
+  const el = $('#verdict');
+  el.className = 'verdict ' + v.level;
+  let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + esc(v.word) + '</span><span class="v-title">' + esc(v.title) + '</span></div>';
+  if (v.detail) h += '<p class="v-detail">' + esc(v.detail) + '</p>';
+  const shown = v.listed;
+  if (shown.length) h += '<ul class="findings">' + shown.map((f) => '<li class="f-' + f.level + '"><b>' + esc(f.title) + '</b><span>' + esc(f.detail) + '</span></li>').join('') + '</ul>';
+  if (v.nums.length) h += '<div class="nums">' + v.nums.map((x) => '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>').join('') + '</div>';
+  v.notes.forEach((x) => { h += '<p class="v-detail">' + esc(x) + '</p>'; });
+  if (v.cannot.length) h += '<div class="v-cannot"><b>What I cannot check from a drawing</b>' + v.cannot.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>';
+  if (v.level !== 'wait') h += '<p class="v-who"><span class="dot code"></span>Checked by plain code: a circuit solver for the currents, and rules for the rest. The AI only reads the drawing; it never decides whether a circuit is safe.</p>';
+  el.innerHTML = h;
+}
+function renderNetBoard(): void {
+  const v = state.nv!, locked = v.level === 'stop' || v.level === 'wait';
+  const plan = state.nplan!, last = state.step >= plan.items.length;
+  const r = netBoardSVG(state.net!, plan, last ? -1 : state.step, state.showAll || last, locked);
+  const svg = $('#board');
+  svg.setAttribute('viewBox', r.viewBox); svg.innerHTML = r.inner; svg.setAttribute('aria-label', r.label);
+  $('#lock').hidden = !locked;
+  if (locked) $('#lock b').textContent = v.level === 'wait' ? 'Nothing read yet' : 'Fix the drawing first';
+}
+function renderNetSteps(): void {
+  const v = state.nv!, locked = v.level === 'stop' || v.level === 'wait', st = state.nsteps, n = st.length;
+  if (state.step >= n) state.step = n - 1;
+  $('#stepCount').textContent = locked ? 'Not yet' : 'Step ' + (state.step + 1) + ' of ' + n;
+  $('#stepText').innerHTML = locked ? 'The safety check found a problem with the drawing. Fix it above and the steps appear here.' : st[state.step];
+  $<HTMLButtonElement>('#prev').disabled = locked || state.step === 0;
+  $<HTMLButtonElement>('#next').disabled = locked || state.step >= n - 1;
+  $('#next').textContent = state.step >= n - 2 && !locked ? 'Last step' : 'Next step';
+  $('#stepList').innerHTML = locked ? '' : st.map((x, i) => '<li class="' + (i === state.step ? 'cur' : i < state.step ? 'done' : '') + '"><button type="button" data-s="' + i + '"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><span>' + x + '</span></button></li>').join('');
+  $('#stepList').querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onclick = () => go(Number(b.dataset.s)); });
+  if (state.speak && !locked) say(speakable(st[state.step]));
+}
+function renderNet(): void {
+  const n = state.net!;
+  state.nv = analyse(n); state.nplan = placeNet(n); state.nsteps = netPlanSteps(n, state.nplan);
+  $('#addrow').hidden = true;
+  renderSource(); renderNetChips(); renderNetEditor(); renderNetVerdict(state.nv); renderNetBoard(); renderNetSteps();
+  const rows = netPartsList(n), ul = $('#parts');
+  ul.innerHTML = rows.map((r, i) => '<li><label><input type="checkbox" data-p="' + i + '"> <span>' + esc(r) + '</span></label></li>').join('');
+  const sum = (): void => { const all = ul.querySelectorAll<HTMLInputElement>('input'), got = [...all].filter((x) => x.checked).length; $('#partsSum').textContent = got === all.length ? 'You have everything. Start at step 1.' : 'Tick what you have: ' + got + ' of ' + all.length + '.'; };
+  ul.querySelectorAll<HTMLInputElement>('input').forEach((x) => { x.onchange = sum; });
+  sum();
+  $('#explain').textContent = explainNetText(n);
+  $('#explainOut').textContent = ''; $('#explainSrc').textContent = '';
+  $<HTMLButtonElement>('#explainBtn').disabled = state.nv.level === 'wait';
 }
 
 /* ───────── the flows ───────── */
@@ -246,11 +365,25 @@ const sourceOf = (r: ReadResult): SourceInfo => ({ kind: r.source === 'on_device
 const CLOUD_BTN = '<button class="btn primary small" type="button" data-act="cloud">Read it in the cloud</button> <span class="small">This sends the photo to Gemini through Firebase.</span>';
 
 function pickExample(ex: Example): void {
-  state.ex = ex; state.photo = null;
+  state.ex = ex; state.nex = null; state.photo = null;
   document.querySelectorAll('.ex').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.id === ex.id));
   showSheet(drawingSVG(ex)); handoff('');
   setCircuit({ volts: ex.volts, chain: clone(ex.chain) }, { kind: 'example' });
   $('#work').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+function pickNetExample(ex: NetExample): void {
+  state.ex = null; state.nex = ex; state.photo = null;
+  document.querySelectorAll('.ex').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.id === ex.id));
+  showSheet(ex.svg); handoff('');
+  setNet(fromNetModel(ex.net), { kind: 'example' });
+  $('#work').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+async function readNetExampleForReal(ex: NetExample): Promise<void> {
+  const btn = q<HTMLButtonElement>('#readReal');
+  if (btn) { btn.disabled = true; btn.textContent = 'Reading'; }
+  try { const blob = await svgToPngBlob(ex.svg); state.photo = blob; await readWith(blob, 'auto'); }
+  catch (e) { handoff('<p><b>The model stopped:</b> ' + esc(friendly(e)) + '</p>'); renderSource(); }
 }
 
 async function readExampleForReal(ex: Example | null): Promise<void> {
@@ -272,7 +405,7 @@ async function readExampleForReal(ex: Example | null): Promise<void> {
 
 async function onFile(file: File | undefined): Promise<void> {
   if (!file || !/^image\//.test(file.type)) { toast('That is not a picture. Use a JPEG or PNG.'); return; }
-  state.ex = null; document.querySelectorAll('.ex').forEach((b) => b.classList.remove('on'));
+  state.ex = null; state.nex = null; document.querySelectorAll('.ex').forEach((b) => b.classList.remove('on'));
   showSheet('<img alt="Your circuit drawing" src="' + URL.createObjectURL(file) + '">');
   $('#work').hidden = false;
   let blob: Blob;
@@ -290,20 +423,28 @@ async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
   handoff(''); scanning(true);
   try {
     const r = await readDrawing(blob, where);
-    setCircuit(r.circuit, sourceOf(r));
-    const beyond = r.branches || r.unsure || !r.circuit.chain.length;
-    if (r.source === 'on_device' && beyond && navigator.onLine && where === 'auto') {
-      handoff('<p><b>This one is beyond the on-device model</b>' + (r.branches ? ': it saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons' : !r.circuit.chain.length ? ': it found no parts' : '') + ', so Gemini in the cloud is reading it now.</p>');
+    if (r.net) setNet(r.net, sourceOf(r)); else setCircuit(r.circuit, sourceOf(r));
+    const beyond = r.branches || r.unsure || (!r.net && !r.circuit.chain.length);
+    if (where === 'auto' && beyond && navigator.onLine) {
+      // The hybrid rule: the small reader says this is more than one plain loop, so the bigger model reads
+      // the whole circuit, once.
+      handoff('<p><b>' + (r.source === 'on_device' ? 'This one is beyond the on-device model' : 'This is more than one plain loop') + '</b>' + (r.branches ? ': it saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons' : ': it found no parts') + ', so Gemini in the cloud is reading the whole circuit now.</p>');
       await readWith(blob, 'cloud');
       return;
     } else if (r.source === 'on_device' && beyond) {
-      handoff('<p><b>This one is beyond the on-device model.</b> ' + (r.branches ? 'It saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons. ' : '') + (!r.circuit.chain.length ? 'It found no parts. ' : '') + 'Below is its best reading; tap a part to correct it, or ask the bigger model.</p><p>' + CLOUD_BTN + '</p>');
-    } else if (r.source === 'in_cloud' && r.branches) {
-      handoff('<p><b>The cloud model saw more than one loop</b>, or parts this version does not lay out yet. It is listed below as one loop; tap a part to correct it. Branches are the next thing being built.</p>');
-    } else if (r.source === 'in_cloud' && !r.circuit.chain.length) {
+      handoff('<p><b>This one is beyond the on-device model,</b> and there is no connection for the cloud. Below is its best reading as one loop; tap a part to correct it.</p><p>' + CLOUD_BTN + '</p>');
+    } else if (r.net && r.net.unclear.length) {
+      handoff('<p><b>Read as a whole circuit by Gemini in the cloud.</b> It was unsure about: ' + esc(r.net.unclear.join('; ')) + '. Check those parts against your drawing.</p>');
+    } else if (where === 'cloud' && !r.net && !r.circuit.chain.length) {
       handoff('<p><b>No parts were found in this picture.</b> Try a sharper photo, or type the parts in with the buttons above.</p>');
     }
   } catch (e) {
+    if (where === 'auto' && navigator.onLine) {
+      // A first read that fails or does not fit the one-loop shape: the bigger model reads the whole circuit.
+      handoff('<p><b>The first read did not work</b> (' + esc(friendly(e)) + '), so Gemini in the cloud is reading the whole circuit now.</p>');
+      await readWith(blob, 'cloud');
+      return;
+    }
     setCircuit(EMPTY(), { kind: 'typed' });
     if (where === 'auto' && state.device === 'available') handoff('<p><b>The on-device model stopped:</b> ' + esc(friendly(e)) + '</p><p>' + CLOUD_BTN + '</p>');
     else handoff('<p><b>The drawing could not be read:</b> ' + esc(friendly(e)) + ' You can type the parts in with the buttons above.</p>');
@@ -313,8 +454,9 @@ async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
 async function explainIt(): Promise<void> {
   const lang = $<HTMLSelectElement>('#lang').value, out = $('#explainOut'), b = $<HTMLButtonElement>('#explainBtn'), src = $('#explainSrc'), v = state.verdict;
   out.textContent = ''; src.textContent = ''; b.disabled = true;
-  const prompt = 'Explain to a complete beginner, in ' + (LANG_NAME[lang] ?? 'English') + ', in at most four short sentences, what this circuit does and why each part is there. Circuit: ' + describe(state.c) + '. ' +
-    (v.nums.length ? 'Measured by the app: ' + v.nums.map((n) => n[0] + ' ' + n[1]).join(', ') + '. ' : '') + 'Do not change any values or suggest other parts.';
+  const nums = state.nv ? state.nv.nums : v.nums;
+  const prompt = 'Explain to a complete beginner, in ' + (LANG_NAME[lang] ?? 'English') + ', in at most ' + (state.net ? 'six' : 'four') + ' short sentences, what this circuit does and why each part is there. Circuit: ' + (state.net ? describeNet(state.net) : describe(state.c)) + '. ' +
+    (nums.length ? 'Worked out by the app: ' + nums.map((n) => n[0] + ' ' + n[1]).join(', ') + '. ' : '') + 'Do not change any values or suggest other parts.';
   try {
     const r = await explain(prompt, lang, (t) => { out.textContent += t; });
     src.innerHTML = r.source === 'on_device' ? '<span class="dot dev"></span>Written on this computer by Gemini Nano' : '<span class="dot cloud"></span>Written by Gemini in the cloud (' + esc(r.model) + ')';
@@ -356,23 +498,32 @@ function applyLive(r: ReadResult, version: number): void {
     renderTally();
     return;
   }
-  const changed = !sameCircuit(r.circuit, state.c);
-  if (changed) setCircuit(r.circuit, { ...sourceOf(r), live: true });
+  const changed = r.net ? JSON.stringify(r.net) !== JSON.stringify(state.net) : !!state.net || !sameCircuit(r.circuit, state.c);
+  if (changed) { if (r.net) setNet(r.net, { ...sourceOf(r), live: true }); else setCircuit(r.circuit, { ...sourceOf(r), live: true }); }
   else { state.src = { ...sourceOf(r), live: true }; renderSource(); }
   const where = (r.source === 'on_device' ? 'on this computer' : 'in the cloud') + ' in ' + num(r.ms / 1000, 1) + ' s';
-  let t = !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
+  let t = r.net ? (changed ? 'The whole circuit, read ' + where + ': ' + r.net.parts.length + ' parts.' : 'Read ' + where + ': the same circuit.')
+    : !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
     : changed ? 'Board rebuilt from a read ' + where + '.' : 'Read ' + where + ': the same circuit.';
-  if (r.branches) t += ' It saw a split in the wire, or a part it does not know.';
+  if (r.branches && !r.net) t += ' It saw a split in the wire, or a part it does not know.';
   strip(r.source === 'on_device' ? 'dev' : 'cloud', t);
   renderTally();
   // The hybrid rule, acted on: when the small model says the drawing is beyond it (a split wire, a part
   // it does not know), the same sketch goes to the bigger model in the cloud, once, and the page says so.
   if (r.source === 'on_device' && r.branches && navigator.onLine && escalatedFor !== version) {
-    escalatedFor = version;
-    void liveCloudRead('The model on this computer saw a split or a part it does not know, so Gemini in the cloud is reading the same sketch.');
+    // At most one automatic whole-circuit read every 15 s while you draw, so the cloud is never
+    // called in a loop; between them, the strip offers the button.
+    const wait = ESCALATE_GAP_MS - (performance.now() - escalatedAt);
+    if (wait > 0) {
+      strip('cloud', t + ' Gemini read the whole circuit ' + num((performance.now() - escalatedAt) / 1000, 0) + ' s ago; press Read it in the cloud to read your changes.');
+      return;
+    }
+    escalatedFor = version; escalatedAt = performance.now();
+    void liveCloudRead('The model on this computer saw a split or a part it does not know, so Gemini in the cloud is reading the whole circuit.');
   }
 }
-let escalatedFor = -1;
+const ESCALATE_GAP_MS = 15_000;
+let escalatedFor = -1, escalatedAt = -Infinity;
 const live = new LiveLoop<ReadResult>({
   settleMs: 900, minGapMs: 400, busy: () => sketch.drawing,
   run: async () => readDrawing(await sketch.toPng(EXPORT_PX), 'auto'),
@@ -470,6 +621,13 @@ EXAMPLES.forEach((ex) => {
   b.onclick = () => pickExample(ex);
   exWrap.appendChild(b);
 });
+NET_EXAMPLES.forEach((ex) => {
+  const b = document.createElement('button');
+  b.className = 'ex'; b.type = 'button'; b.dataset.id = ex.id; b.setAttribute('role', 'listitem');
+  b.innerHTML = '<span class="thumb">' + ex.svg + '</span><span class="cap"><b>' + esc(ex.title) + '</b><span class="s">' + esc(ex.sub) + '</span></span>';
+  b.onclick = () => pickNetExample(ex);
+  exWrap.appendChild(b);
+});
 const fileInput = $<HTMLInputElement>('#file');
 fileInput.onchange = () => { void onFile(fileInput.files?.[0]); fileInput.value = ''; };
 const drop = $('#drop');
@@ -497,15 +655,22 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') go(state.step - 1);
 });
 $('#copyLink').onclick = async () => {
-  const link = location.href.split('#')[0] + '#c=' + encode(state.c);
+  const link = location.href.split('#')[0] + (state.net ? '#n=' + encodeNet(state.net) : '#c=' + encode(state.c));
   try { await navigator.clipboard.writeText(link); toast('Link copied. Anyone who opens it sees this board.'); }
   catch { $('#shareNote').textContent = link; toast('Copy the link shown below the buttons.'); }
 };
-$('#printBtn').onclick = () => { const was = state.showAll; state.showAll = true; renderBoard(); window.print(); state.showAll = was; renderBoard(); };
+$('#printBtn').onclick = () => { const was = state.showAll, draw = (): void => (state.net ? renderNetBoard() : renderBoard()); state.showAll = true; draw(); window.print(); state.showAll = was; draw(); };
 $('#explainBtn').onclick = () => void explainIt();
 $('#appCheck').textContent = appCheckMode === 'debug' ? 'App Check: debug token.' : appCheckMode === 'recaptcha' ? 'App Check: reCAPTCHA Enterprise.' : 'App Check: no provider on this origin.';
 
 function loadFromHash(): boolean {
+  const nm = location.hash.match(/^#n=([A-Za-z0-9_-]+)/);
+  const net = nm ? decodeNet(nm[1]) : null;
+  if (net) {
+    setMode('photo');
+    $('#sheet').hidden = true; state.ex = null; state.photo = null; handoff(''); setNet(net, { kind: 'link' });
+    return true;
+  }
   const m = location.hash.match(/^#c=([A-Za-z0-9_-]+)/);
   if (!m) return false;
   const c = decode(m[1]);

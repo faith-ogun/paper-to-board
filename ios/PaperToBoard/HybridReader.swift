@@ -4,8 +4,11 @@
 
    The rule, as on the web: read on the phone first, because it is free, private and quick enough to
    repeat after every pause of the pen. If the phone's model says the drawing is beyond it (a split
-   wire, a part it does not know), the same drawing goes once to the bigger Gemini model. If the phone
-   has no model, or its model fails, Gemini Flash-Lite reads it. The page always says which answered. */
+   wire, a part it does not know), the same drawing goes once to the bigger Gemini model, which reads
+   the whole circuit as a netlist (NetReading.swift). If the phone has no model, or its model fails,
+   Gemini Flash-Lite reads it as one loop, and the bigger model again reads what that says is beyond
+   it. A netlist that is one plain loop goes back to the chain, so simple drawings get the original
+   board. The page always says which answered. */
 import Foundation
 import CoreGraphics
 import FoundationModels
@@ -16,11 +19,15 @@ enum ReadWhere: Sendable { case auto, device, cloud }
 
 struct ReadOutcome: Sendable {
     let circuit: Circuit
+    /// The whole circuit, when the cloud read it as a netlist and it is more than one plain loop.
+    var net: Netlist? = nil
     let beyond: Bool
     let source: ReadSource
     let model: String
     let seconds: Double
     var escalated = false
+    /// When escalated: whether the first read was the phone's (otherwise Gemini Flash-Lite's).
+    var escalatedFromDevice = false
     var note: String? = nil
 }
 
@@ -60,26 +67,59 @@ final class HybridReader {
     }
 
     func read(_ image: CGImage, where target: ReadWhere = .auto) async throws -> ReadOutcome {
-        if target == .cloud { return try await once(image, cloud: Self.hardModel) }
+        if target == .cloud { return try await whole(image) }
         if Self.deviceState().isReady {
             do {
                 let onPhone = try await once(image, cloud: nil)
-                if onPhone.beyond && target == .auto {
-                    var big = try await once(image, cloud: Self.hardModel)
-                    big.escalated = true
-                    return big
-                }
+                if onPhone.beyond && target == .auto { return try await escalate(image, fromDevice: true) }
                 return onPhone
             } catch {
                 if target == .device { throw error }
-                var big = try await once(image, cloud: Self.fallbackModel)
                 print("On-device read failed:", error)
-                big.note = "Apple's model on this iPhone could not run just now, so Gemini in the cloud read it."
-                return big
+                var out = try await smallThenWhole(image)
+                out.note = "Apple's model on this iPhone could not run just now, so Gemini in the cloud read it."
+                return out
             }
         }
         if target == .device { throw ReaderError.noDeviceModel }
-        return try await once(image, cloud: Self.fallbackModel)
+        return try await smallThenWhole(image)
+    }
+
+    /// Gemini Flash-Lite reads one loop; when it says the drawing is beyond that, or its answer does not
+    /// fit the one-loop shape at all (a Raspberry Pi, a chip), the bigger model reads the whole circuit.
+    private func smallThenWhole(_ image: CGImage) async throws -> ReadOutcome {
+        do {
+            let small = try await once(image, cloud: Self.fallbackModel)
+            if !small.beyond { return small }
+        } catch {
+            print("One-loop cloud read did not fit, reading the whole circuit:", error)
+        }
+        return try await escalate(image, fromDevice: false)
+    }
+
+    /// The hybrid rule, acted on: the first reader said the drawing is beyond one loop, so the bigger
+    /// model reads the whole circuit, once.
+    func escalate(_ image: CGImage, fromDevice: Bool) async throws -> ReadOutcome {
+        var big = try await whole(image)
+        big.escalated = true
+        big.escalatedFromDevice = fromDevice
+        return big
+    }
+
+    /// The whole circuit as a netlist, read by the bigger cloud model. One plain loop goes back to the
+    /// chain and its original board; anything else stays a netlist.
+    private func whole(_ image: CGImage) async throws -> ReadOutcome {
+        let clock = ContinuousClock(), t0 = clock.now
+        let session = LanguageModelSession(model: ai.geminiLanguageModel(name: Self.hardModel))
+        let reading = try await session.respond(generating: NetReading.self) {
+            netPrompt
+            Attachment<ImageAttachmentContent>(image)
+        }.content
+        let d = clock.now - t0
+        let seconds = Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+        let net = fromNetModel(reading.model), chain = toChain(net)
+        return ReadOutcome(circuit: chain ?? Circuit(volts: net.volts, chain: []), net: chain == nil ? net : nil, beyond: chain == nil,
+                           source: .cloud, model: Self.hardModel, seconds: seconds)
     }
 
     /// One read with a fresh session. `cloud` is a Gemini model name, or nil for the phone's model.

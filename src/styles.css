@@ -85,7 +85,7 @@ a { color: var(--blue-text); }
 .drop svg { width: 36px; height: 36px; color: var(--blue); }
 .drop b { font-size: 18px; font-weight: 900; }
 .drop span { font-size: 14px; color: var(--soft); }
-.examples { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 860px) { .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ex { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: var(--surface);
   border: 1.5px solid var(--line); box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s, border-color .15s; }
@@ -390,3 +390,17 @@ footer a { color: var(--fg); font-weight: 800; }
 .iphone-side .stat span:last-child { font-size: 15px; }
 .iphone-side .btn { padding: 13px 18px; font-size: 16px; font-weight: 800; }
 .iphone-side .note { margin: 0; font-size: 15px; color: var(--soft); }
+
+/* Any circuit: the parts as chips, the connections as read, the findings and what cannot be checked. */
+.netparts { display: flex; flex-wrap: wrap; gap: 8px; }
+.conns { margin-top: 12px; font-size: 15px; color: var(--soft); }
+.conns summary { cursor: pointer; font-weight: 800; color: var(--fg); }
+.conns ol { margin: 8px 0 0; padding-left: 24px; display: grid; gap: 4px; }
+.findings { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.findings li { display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--surface); border: 1.5px solid var(--line); }
+.findings li.f-stop { background: var(--tint-red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+.findings li.f-warn { background: var(--tint-warn); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+.findings b { font-weight: 800; }
+.findings span { font-size: 15px; color: var(--soft); }
+.v-cannot { margin-top: 14px; display: grid; gap: 4px; font-size: 15px; color: var(--soft); padding: 10px 14px; border-radius: var(--r-sm); border: 1.5px dashed var(--line); }
+.v-cannot b { color: var(--fg); font-weight: 800; }

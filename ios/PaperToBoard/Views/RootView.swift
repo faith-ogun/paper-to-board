@@ -9,27 +9,44 @@ struct RootView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    hero
-                    Picker("How to give the drawing", selection: $model.mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        hero
+                        Picker("How to give the drawing", selection: $model.mode) {
+                            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        if model.mode == .draw { SketchCard(model: model) } else { PhotoCard(model: model) }
+                        ReadCard(model: model).id("read")
+                        // Any circuit beyond one plain loop has its own check, board and steps.
+                        if let net = model.net, let v = model.netVerdict, let plan = model.netPlan {
+                            NetVerdictCard(v: v).id("check")
+                            NetBuildCard(model: model, net: net, plan: plan, level: v.level).id("board")
+                            PartsCard(rows: netPartsList(net))
+                        } else {
+                            VerdictCard(model: model).id("check")
+                            BuildCard(model: model).id("board")
+                            PartsCard(rows: partsList(model.circuit))
+                        }
+                        Button { showHow = true } label: {
+                            Label("How the work is split between this iPhone and the cloud", systemImage: "cpu")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.top, 4)
                     }
-                    .pickerStyle(.segmented)
-                    if model.mode == .draw { SketchCard(model: model) } else { PhotoCard(model: model) }
-                    ReadCard(model: model)
-                    VerdictCard(model: model)
-                    BuildCard(model: model)
-                    PartsCard(circuit: model.circuit)
-                    Button { showHow = true } label: {
-                        Label("How the work is split between this iPhone and the cloud", systemImage: "cpu")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .padding(.top, 4)
+                    .padding(16)
                 }
-                .padding(16)
+                .scrollDismissesKeyboard(.interactively)
+                #if DEBUG
+                .task {
+                    // Debug builds only: a saved cloud answer, without a cloud call, for screenshots.
+                    guard model.loadFixtureIfAsked(), let target = UserDefaults.standard.string(forKey: "PTBScroll") else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    scroller.scrollTo(target, anchor: .top)
+                }
+                #endif
             }
-            .scrollDismissesKeyboard(.interactively)
             .background(Ink.paper.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -206,6 +223,12 @@ struct PhotoCard: View {
                     .overlay(alignment: .top) { if model.reading { LinearGradient(colors: [.clear, Ink.biro, .clear], startPoint: .leading, endPoint: .trailing).frame(height: 4) } }
             }
             if model.reading { ProgressView("Reading the drawing").font(.footnote) }
+            if model.photo != nil && !model.reading {
+                Button { Task { await model.readInCloud() } } label: {
+                    Label("Read it in the cloud", systemImage: "cloud").font(.subheadline.weight(.bold))
+                }
+                .buttonStyle(.bordered).tint(Ink.cloud)
+            }
             if let h = model.handoff { Text(h).font(.footnote).padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Ink.biroSoft)) }
         }
         .card()
@@ -246,16 +269,21 @@ struct ReadCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { SectionTitle(n: 2, title: "What I read"); Spacer() }
             sourceLine
-            FlowLayout(spacing: 6) {
-                chipText("+ " + fmtV(model.circuit.volts), dark: true)
-                ForEach(Array(model.circuit.chain.enumerated()), id: \.offset) { _, p in
+            if let net = model.net {
+                NetReadContent(model: model, net: net)
+            } else {
+                FlowLayout(spacing: 6) {
+                    chipText("+ " + fmtV(model.circuit.volts), dark: true)
+                    ForEach(Array(model.circuit.chain.enumerated()), id: \.offset) { _, p in
+                        Text("→").foregroundStyle(Ink.soft).font(.footnote.weight(.black))
+                        partChip(p)
+                    }
                     Text("→").foregroundStyle(Ink.soft).font(.footnote.weight(.black))
-                    partChip(p)
+                    chipText("− back", dark: true)
                 }
-                Text("→").foregroundStyle(Ink.soft).font(.footnote.weight(.black))
-                chipText("− back", dark: true)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card()
     }
 
@@ -263,6 +291,7 @@ struct ReadCard: View {
         let s = model.source
         let text: String = {
             guard let s else { return "Nothing read yet" }
+            if s.saved { return "A saved answer from Gemini in the cloud (\(s.model)), loaded for testing" + (s.edited ? " · fixed by you" : "") }
             let base = s.source == .device ? "Read on this iPhone by Apple's on-device model in " + num(s.seconds, 1) + " s" : "Read by Gemini in the cloud (\(s.model)) in " + num(s.seconds, 1) + " s"
             return base + (s.edited ? " · fixed by you" : "")
         }()
@@ -406,10 +435,9 @@ struct BuildCard: View {
 }
 
 struct PartsCard: View {
-    let circuit: Circuit
+    let rows: [String]
     @State private var ticked = Set<Int>()
     var body: some View {
-        let rows = partsList(circuit)
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(n: 5, title: "Parts you need")
             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
@@ -426,6 +454,6 @@ struct PartsCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
-        .onChange(of: circuit) { _, _ in ticked = [] }
+        .onChange(of: rows) { _, _ in ticked = [] }
     }
 }

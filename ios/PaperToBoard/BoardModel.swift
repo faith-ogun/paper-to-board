@@ -2,7 +2,10 @@
    Draw, pause for 0.9 s, and the sketch is read on the phone; one read at a time; a stroke made
    during a read causes exactly one more read 0.4 s after it ends; a read of a sketch that changed
    meanwhile is counted but not applied. Reads start on their own only when the phone's model is
-   ready, because only then are they free and private enough to repeat. */
+   ready, because only then are they free and private enough to repeat.
+
+   The screen holds either the one-loop circuit (the chain) or, for anything more, the whole circuit
+   as a netlist with its own check, layout and steps, as src/main.ts does with setCircuit and setNet. */
 import SwiftUI
 import PencilKit
 import UIKit
@@ -18,6 +21,8 @@ struct SourceInfo {
     let seconds: Double
     var edited = false
     var escalated = false
+    /// A saved cloud answer loaded for testing (Debug builds only), not a read made just now.
+    var saved = false
 }
 
 struct Tally { var device = 0; var cloud = 0; var last: Double = 0 }
@@ -27,6 +32,13 @@ final class BoardModel: ObservableObject {
     @Published private(set) var circuit = Circuit.empty
     @Published private(set) var verdict = check(.empty)
     @Published private(set) var plan = place(.empty)
+    /// Any circuit beyond one plain loop, with its check, layout and steps; nil on the one-loop path.
+    @Published private(set) var net: Netlist? = nil
+    @Published private(set) var netVerdict: NetVerdict? = nil
+    @Published private(set) var netPlan: NetPlan? = nil
+    @Published private(set) var netStepTexts: [String] = []
+    /// The part being edited on the netlist path.
+    @Published var selectedPart: Int? = nil
     @Published var step = 0
     @Published var showAll = false
     @Published var mode: Mode = .draw { didSet { if oldValue != mode { modeChanged() } } }
@@ -52,17 +64,68 @@ final class BoardModel: ObservableObject {
 
     var autoRead: Bool { mode == .draw && deviceState.isReady && !deviceFailed }
     var blank: Bool { drawing.strokes.isEmpty && labels.isEmpty }
-    var locked: Bool { verdict.level == .stop || verdict.level == .wait }
+    var level: Level { netVerdict?.level ?? verdict.level }
+    var locked: Bool { level == .stop || level == .wait }
+    /// How many steps there are: the board's items, and on the netlist path one last check.
+    var stepCount: Int { net != nil ? netStepTexts.count : plan.items.count }
 
     init() { idleStrip() }
 
     // MARK: the circuit
 
     private func setCircuit(_ c: Circuit, source s: SourceInfo?, keepStep: Bool = false) {
+        net = nil; netVerdict = nil; netPlan = nil; netStepTexts = []; selectedPart = nil
         circuit = c; verdict = check(c); plan = place(c)
         if !keepStep { step = 0 }
         step = min(step, max(0, plan.items.count - 1))
         source = s
+    }
+
+    /// Any circuit: the netlist path.
+    private func setNet(_ n: Netlist, source s: SourceInfo?, keepStep: Bool = false) {
+        let v = analyse(n), p = placeNet(n)
+        net = n; netVerdict = v; netPlan = p; netStepTexts = netPlanSteps(n, p); selectedPart = nil
+        if !keepStep { step = 0 }
+        step = min(step, max(0, netStepTexts.count - 1))
+        source = s
+    }
+
+    /// An edit by hand on the netlist path: the check, the board and the steps follow it, and the part
+    /// being edited stays open.
+    private func netEdited(_ n: Netlist, keepSelection: Bool = true) {
+        let keep = selectedPart
+        var s = source; s?.edited = true
+        setNet(n, source: s, keepStep: true)
+        if keepSelection { selectedPart = keep }
+    }
+
+    func setResistor(_ i: Int, _ text: String) {
+        guard var n = net, n.parts.indices.contains(i), n.parts[i].kind == .resistor else { return }
+        let v = parseOhms(text)
+        guard v > 0, !(abs(v - (n.parts[i].ohms ?? 0)) < 1e-9) else { return }
+        n.parts[i].ohms = v; n.parts[i].value = shortOhms(v)
+        netEdited(n)
+    }
+
+    func setColour(_ i: Int, _ c: LedColour) {
+        guard var n = net, n.parts.indices.contains(i), n.parts[i].colour != c else { return }
+        n.parts[i].colour = c
+        netEdited(n)
+    }
+
+    func setBatteryVolts(_ i: Int, _ v: Double) {
+        guard var n = net, n.parts.indices.contains(i), v > 0 && v <= 48, v != n.parts[i].volts else { return }
+        n.parts[i].volts = v; n.volts = v
+        netEdited(n)
+    }
+
+    func removePart(_ i: Int) {
+        guard var n = net, n.parts.indices.contains(i) else { return }
+        let id = n.parts[i].id
+        n.parts.remove(at: i)
+        n.nets = n.nets.map { $0.filter { !$0.hasPrefix(id + ".") } }.filter { !$0.isEmpty }
+        selectedPart = nil
+        netEdited(n, keepSelection: false)
     }
 
     func applyFix() {
@@ -73,7 +136,7 @@ final class BoardModel: ObservableObject {
         setCircuit(c, source: s, keepStep: true)
     }
 
-    func go(_ i: Int) { step = max(0, min(plan.items.count - 1, i)) }
+    func go(_ i: Int) { step = max(0, min(stepCount - 1, i)) }
 
     // MARK: the paper
 
@@ -147,9 +210,18 @@ final class BoardModel: ObservableObject {
         if mode == .draw { image = blank ? nil : exportSketch() } else { image = photo.flatMap { Self.normalised($0) } }
         guard let image, !reading else { return }
         let v = version
-        reading = true; strip = "Gemini in the cloud is reading this"
-        do { let r = try await reader.read(image, where: .cloud); reading = false; apply(r, version: v, live: mode == .draw) }
-        catch { reading = false; strip = "The cloud read stopped: \(error.localizedDescription)" }
+        reading = true; strip = "Gemini in the cloud is reading the whole circuit"
+        if mode == .photo { handoff = nil }
+        do {
+            let r = try await reader.read(image, where: .cloud)
+            reading = false
+            apply(r, version: v, live: mode == .draw)
+            if mode == .photo { photoHandoff(r) }
+        } catch {
+            reading = false
+            strip = "The cloud read stopped: \(error.localizedDescription)"
+            if mode == .photo { handoff = "The cloud read stopped: \(error.localizedDescription)" }
+        }
     }
 
     private func apply(_ r: ReadOutcome, version v: Int, live: Bool) {
@@ -157,15 +229,33 @@ final class BoardModel: ObservableObject {
         tally.last = r.seconds
         let place = (r.source == .device ? "on this iPhone" : "in the cloud") + " in " + num(r.seconds, 1) + " s"
         if live && v != version { strip = "Read \(place), but you kept drawing. Reading again."; return }
-        let changedCircuit = !sameCircuit(r.circuit, circuit)
+        let changed = r.net.map { $0 != net } ?? (net != nil || !sameCircuit(r.circuit, circuit))
         let info = SourceInfo(source: r.source, model: r.model, seconds: r.seconds, escalated: r.escalated)
-        if changedCircuit { setCircuit(r.circuit, source: info) } else { source = info }
-        var t = r.circuit.chain.isEmpty ? "No parts found yet, read \(place). Draw the battery, then the parts along the loop."
-            : changedCircuit ? "Board rebuilt from a read \(place)." : "Read \(place): the same circuit."
-        if r.escalated { t = "The phone's model saw a split or a part it does not know, so Gemini 3.8 Flash read it in the cloud. " + t }
-        if r.beyond && !r.escalated && r.source == .cloud { t += " It saw a split in the wire, or a part this version does not lay out yet." }
+        if changed { if let n = r.net { setNet(n, source: info) } else { setCircuit(r.circuit, source: info) } } else { source = info }
+        var t: String
+        if let n = r.net { t = changed ? "The whole circuit, read \(place): \(n.parts.count) parts." : "Read \(place): the same circuit." }
+        else {
+            t = r.circuit.chain.isEmpty ? "No parts found yet, read \(place). Draw the battery, then the parts along the loop."
+                : changed ? "Board rebuilt from a read \(place)." : "Read \(place): the same circuit."
+        }
+        if r.escalated {
+            t = (r.escalatedFromDevice ? "The phone's model saw a split or a part it does not know" : "Gemini Flash-Lite saw more than one plain loop")
+                + ", so Gemini 3.8 Flash read the whole circuit in the cloud. " + t
+        }
+        if r.beyond && r.net == nil { t += " It saw a split in the wire, or a part it does not know." }
         if let note = r.note { t += " " + note + " After you change the drawing, tap Read it in the cloud." }
         strip = t
+    }
+
+    /// What the photo card says after a read, as the web page's hand-off box does.
+    private func photoHandoff(_ r: ReadOutcome) {
+        if let n = r.net, !n.unclear.isEmpty {
+            handoff = "Read as a whole circuit by Gemini in the cloud. It was unsure about: " + n.unclear.joined(separator: "; ") + ". Check those parts against your drawing."
+        } else if r.net == nil && r.circuit.chain.isEmpty {
+            handoff = "No parts were found in this picture. Try a sharper photo, or draw the circuit on the paper."
+        } else {
+            handoff = nil
+        }
     }
 
     private func idleStrip() {
@@ -193,10 +283,16 @@ final class BoardModel: ObservableObject {
         guard let image = Self.normalised(ui), !reading else { return }
         reading = true
         do {
-            let r = try await reader.read(image, where: .auto)
+            var r = try await reader.read(image, where: .auto)
+            if !r.escalated && r.net == nil && r.circuit.chain.isEmpty {
+                // Nothing found as one loop: as on the web, the bigger model reads the whole circuit, once.
+                handoff = (r.source == .device ? "This one is beyond the on-device model" : "This is more than one plain loop")
+                    + ": it found no parts, so Gemini in the cloud is reading the whole circuit now."
+                r = try await reader.escalate(image, fromDevice: r.source == .device)
+            }
             reading = false
             apply(r, version: version, live: false)
-            if r.circuit.chain.isEmpty { handoff = "No parts were found in this picture. Try a sharper photo, or draw the circuit on the paper." }
+            photoHandoff(r)
         } catch {
             reading = false
             setCircuit(.empty, source: nil)
@@ -208,6 +304,39 @@ final class BoardModel: ObservableObject {
         guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let ui = UIImage(contentsOfFile: url.path) else { return }
         await readPhoto(ui)
     }
+
+    #if DEBUG
+    /// Debug builds only: loads one of the saved gemini-3.8-flash answers in tests/fixtures/cloud-netlists.json
+    /// without a cloud call, for screenshots. Launch with -PTBFixture pi-led-servo (or arduino-motor,
+    /// 555-flasher), or -PTBNet '<netlist JSON>'; -PTBStep 3 opens that step, -PTBShowAll YES shows the
+    /// finished board, -PTBEdit 2 opens the editor on part 2, and -PTBScroll read, check or board
+    /// scrolls to that card. Returns whether a netlist was loaded.
+    @discardableResult
+    func loadFixtureIfAsked() -> Bool {
+        let d = UserDefaults.standard
+        // -PTBNet takes any netlist in the model's JSON shape, for circuits the fixtures do not cover.
+        let text: String
+        // Read from the raw arguments: a value starting with { would be parsed as a dictionary by UserDefaults.
+        let args = ProcessInfo.processInfo.arguments
+        if let k = args.firstIndex(of: "-PTBNet"), k + 1 < args.count { text = args[k + 1] }
+        else {
+            guard let name = d.string(forKey: "PTBFixture"),
+                  let url = Bundle.main.url(forResource: "cloud-netlists", withExtension: "json"),
+                  let data = try? Data(contentsOf: url),
+                  let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let saved = all[name] as? String else { return false }
+            text = saved
+        }
+        guard let n = try? readNetlist(text) else { return false }
+        mode = .photo
+        let info = SourceInfo(source: .cloud, model: HybridReader.hardModel, seconds: 0, saved: true)
+        if let c = toChain(n) { setCircuit(c, source: info) } else { setNet(n, source: info) }
+        if d.object(forKey: "PTBStep") != nil { go(d.integer(forKey: "PTBStep") - 1) }
+        showAll = d.bool(forKey: "PTBShowAll")
+        if d.object(forKey: "PTBEdit") != nil { selectedPart = d.integer(forKey: "PTBEdit") }
+        return true
+    }
+    #endif
 
     // MARK: pictures for the model
 
