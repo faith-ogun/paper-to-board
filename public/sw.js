@@ -16,6 +16,7 @@ self.addEventListener('fetch', (e) => {
   const sameOrigin = url.origin === self.location.origin;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!sameOrigin && !isFont) return;
+  if (sameOrigin && url.pathname.startsWith('/media/')) return; // video: let the browser stream it with range requests
   if (req.mode === 'navigate' || (sameOrigin && url.pathname.endsWith('.html'))) {
     e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); return res; })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html'))));

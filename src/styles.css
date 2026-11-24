@@ -370,8 +370,18 @@ footer a { color: var(--fg); font-weight: 800; }
 .modes-table td:last-child { color: var(--soft); }
 
 /* Technology page: the iPhone app */
-.tech .iphone { margin-top: 34px; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px; padding: 26px; }
+.tech .iphone { margin-top: 34px; display: grid; grid-template-columns: minmax(0, 1.5fr) 250px minmax(0, 1fr); gap: 28px; padding: 26px; align-items: center; }
+@media (max-width: 1100px) {
+  .tech .iphone { grid-template-columns: minmax(0, 1fr) 230px; }
+  .tech .iphone-side { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tech .iphone-side .btn, .tech .iphone-side .note { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) { .tech .iphone-side { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) { .tech .iphone { grid-template-columns: minmax(0, 1fr); } }
+.iphone-clip { margin: 0; }
+.iphone-clip video { display: block; width: 100%; height: auto; aspect-ratio: 540 / 1174; border-radius: 28px; border: 6px solid var(--fg); background: var(--fg); box-shadow: var(--shadow); }
+.iphone-clip figcaption { margin-top: 10px; font-size: 15px; color: var(--soft); text-align: center; }
+@media (max-width: 860px) { .iphone-clip { width: min(260px, 100%); margin: 0 auto; } }
 .tech .iphone .sec { font-size: 22px; gap: 12px; margin-bottom: 14px; }
 .iphone-text p { margin: 0 0 12px; font-size: 17px; color: var(--soft); }
 .iphone-text p:last-child { margin-bottom: 0; }

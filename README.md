@@ -107,10 +107,15 @@ the phone cannot, Gemini 3.8 Flash when the phone says the drawing is beyond it.
 model fails once, live reading stops and the cloud reads only when you tap, so a broken model never
 turns into a stream of paid reads.
 
+<p align="center">
+  <img src="assets/readme/iphone-read.gif" width="264" alt="Recorded on an iPhone 17 Pro Max: a biro drawing on ruled paper is photographed, Apple's model on the phone reads it in 4.1 seconds, the check says GO at 15.4 mA, and the breadboard and the first step appear.">
+</p>
+
 The check, the board and the steps are the web engine ported line for line to Swift, with 34
 tests, and App Check uses App Attest, so only the genuine app can reach the cloud. On an iPhone 17
 Pro Max (iOS 27.0.1, 21 November 2026), Apple's model read 4 of 5 test drawings fully right, at
-2.5 to 4.2 s a read.
+2.5 to 4.2 s a read. The recording above, made on the same phone on 24 November from the TestFlight
+build, is a photo of a drawing on real paper, read on the phone in 4.1 s.
 
 ## Architecture
 

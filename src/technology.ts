@@ -28,7 +28,16 @@ async function testAll(): Promise<void> {
   b.disabled = false; b.textContent = 'Read all four examples again';
 }
 
+/** The iPhone clip plays by itself, unless the visitor has asked for less motion: then it waits
+    with its controls showing. */
+function calmClip(): void {
+  const clip = document.querySelector<HTMLVideoElement>('.iphone-clip video');
+  if (!clip || !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  clip.autoplay = false; clip.pause(); clip.controls = true;
+}
+
 async function main(): Promise<void> {
+  calmClip();
   $('#cloudModel').textContent = CLOUD_FALLBACK_MODEL;
   $('#appCheck').textContent = appCheckMode === 'debug' ? 'App Check: debug token.' : appCheckMode === 'recaptcha' ? 'App Check: reCAPTCHA Enterprise.' : 'App Check: no provider on this origin.';
   const d = await deviceStatus();
