@@ -78,6 +78,19 @@ describe('the cloud check of a finished sketch', () => {
     expect(s.check.pending).toBe(false);
   });
 
+  it('is scheduled from inside the live loop, while the loop still counts as busy', () => {
+    // The page calls schedule() from the loop's hand-over, when "still and idle" is not yet true. The
+    // check must wait and ask again when it fires (26 Nov: before this, no check ever started).
+    const { clock, advance } = fakeClock();
+    let busy = true;
+    const runs: boolean[] = [];
+    const check = new CloudCheck(clock, { still: () => !busy, online: () => true, run: (b) => runs.push(b) });
+    check.schedule(1, false);
+    busy = false;
+    advance(3_000);
+    expect(runs).toEqual([false]);
+  });
+
   it('drops a waiting check if the connection goes', () => {
     const s = setup();
     s.check.schedule(s.version, false);

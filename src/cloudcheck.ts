@@ -26,10 +26,13 @@ export class CloudCheck {
 
   constructor(private clock: CheckClock, private hooks: CheckHooks, readonly quietMs = 3_000, readonly gapMs = 15_000) {}
 
-  /** After a read on the device: check the same sketch in the cloud once the pen has rested. */
+  /** After a read on the device: check the same sketch in the cloud once the pen has rested. Whether the
+      sketch is still the same and idle is asked only when the timer fires: this is called from inside
+      the live loop's own hand-over, while the loop still counts as busy (seen in Faith's recording of
+      26 Nov, when no check ever started). */
   schedule(version: number, beyond: boolean): void {
     this.cancel();
-    if (!this.hooks.online() || !this.hooks.still(version)) return;
+    if (!this.hooks.online()) return;
     const wait = Math.max(beyond ? 0 : this.quietMs, this.gapMs - (this.clock.now() - this.at));
     this.timer = this.clock.setTimer(() => {
       this.timer = 0;

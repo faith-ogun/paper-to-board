@@ -586,6 +586,7 @@ async function liveCloudRead(reason = 'Gemini in the cloud is reading your sketc
 }
 function setMode(m: Mode): void {
   state.mode = m;
+  document.body.dataset.mode = m;
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   $('#photoPick').hidden = m !== 'photo'; $('#drawNote').hidden = m !== 'draw'; $('#sketchCard').hidden = m !== 'draw';
   // On the paper, parts are added by drawing them; the add buttons are for photos and typing.
