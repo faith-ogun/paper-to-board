@@ -25,6 +25,7 @@ import { explain, LANG_NAME } from './ai/explainer';
 import { appCheckMode } from './firebase';
 import { SketchView, type Tool } from './ui/sketch';
 import { LiveLoop, emptyTally, count, type Tally } from './live';
+import { CloudCheck } from './cloudcheck';
 import { msgOf, friendly } from './ai/errors';
 import { paintEngine } from './ui/engine';
 
@@ -55,9 +56,8 @@ const state: State = {
 function renderEngine(progress?: number): void { paintEngine(state.device, { progress, textOnly: state.deviceText }); }
 function afterEngine(): void {
   const d = state.device;
-  $('#dropNote').textContent = d === 'available' ? 'JPEG or PNG. A loop of resistors and LEDs is read on this computer and never uploaded; a circuit with a chip, a board or a branch is read by Gemini in the cloud.'
-    : d === 'downloadable' || d === 'downloading' ? 'JPEG or PNG. Until the on-device model is downloaded, Gemini in the cloud reads it through Firebase.'
-    : 'JPEG or PNG. This browser has no on-device model, so Gemini in the cloud reads it through Firebase.';
+  $('#dropNote').textContent = d === 'available' ? 'JPEG or PNG. Gemini in the cloud reads the whole circuit through Firebase; with no connection, the model on this computer reads it.'
+    : 'JPEG or PNG. Gemini in the cloud reads the whole circuit through Firebase.';
   const box = $('#deviceBox');
   box.hidden = d !== 'downloadable';
   if (d === 'downloadable') {
@@ -415,17 +415,32 @@ async function onFile(file: File | undefined): Promise<void> {
     return;
   }
   state.photo = blob;
-  await readWith(blob, 'auto');
+  // A photo of paper goes to the cloud's whole-circuit read whenever there is a connection: on 21 real
+  // photos it read every one right, while a model on the device misread values, missed a backwards LED
+  // and never said when a drawing was beyond it (26 Nov 2026, vault/50_Results/The twenty-drawing test,
+  // run 1.md). With no connection, the model on this computer reads it.
+  await readWith(blob, navigator.onLine ? 'cloud' : 'auto', { photo: true });
 }
 
-/** One hybrid read. 'auto' lets Firebase pick the device first; 'cloud' is the person's choice. */
-async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
+interface ReadOpts {
+  /** A photo of paper, not one of the prepared drawings. */
+  photo?: boolean;
+  /** The cloud failed and this is the device's read instead: never send it back to the cloud. */
+  fallback?: string;
+}
+
+/** One hybrid read. 'auto' lets Firebase pick the device first; 'cloud' reads the whole circuit in the cloud. */
+async function readWith(blob: Blob, where: 'auto' | 'cloud', opts: ReadOpts = {}): Promise<void> {
   handoff(''); scanning(true);
   try {
     const r = await readDrawing(blob, where);
     if (r.net) setNet(r.net, sourceOf(r)); else setCircuit(r.circuit, sourceOf(r));
     const beyond = r.branches || r.unsure || (!r.net && !r.circuit.chain.length);
-    if (where === 'auto' && beyond && navigator.onLine) {
+    if (opts.fallback) {
+      handoff('<p><b>The cloud could not read it</b> (' + esc(opts.fallback) + '), so the model on this computer read it instead. Check each part and value against your drawing.</p><p>' + CLOUD_BTN + '</p>');
+    } else if (opts.photo && r.source === 'on_device' && !navigator.onLine) {
+      handoff('<p><b>Read on this computer, because there is no connection.</b> Photos of paper are read more reliably by Gemini in the cloud, so check each part and value against your drawing, and read it again in the cloud when you are back online.</p><p>' + CLOUD_BTN + '</p>');
+    } else if (where === 'auto' && beyond && navigator.onLine) {
       // The hybrid rule: the small reader says this is more than one plain loop, so the bigger model reads
       // the whole circuit, once.
       handoff('<p><b>' + (r.source === 'on_device' ? 'This one is beyond the on-device model' : 'This is more than one plain loop') + '</b>' + (r.branches ? ': it saw the wire split, parts side by side, or parts other than resistors, LEDs and buttons' : ': it found no parts') + ', so Gemini in the cloud is reading the whole circuit now.</p>');
@@ -439,10 +454,15 @@ async function readWith(blob: Blob, where: 'auto' | 'cloud'): Promise<void> {
       handoff('<p><b>No parts were found in this picture.</b> Try a sharper photo, or type the parts in with the buttons above.</p>');
     }
   } catch (e) {
-    if (where === 'auto' && navigator.onLine) {
+    if (where === 'auto' && navigator.onLine && !opts.fallback) {
       // A first read that fails or does not fit the one-loop shape: the bigger model reads the whole circuit.
       handoff('<p><b>The first read did not work</b> (' + esc(friendly(e)) + '), so Gemini in the cloud is reading the whole circuit now.</p>');
-      await readWith(blob, 'cloud');
+      await readWith(blob, 'cloud', opts);
+      return;
+    }
+    if (where === 'cloud' && opts.photo && state.device === 'available') {
+      // The cloud is out of reach (a dropped connection, a refused pass): the device reads it, and says so.
+      await readWith(blob, 'auto', { ...opts, fallback: friendly(e) });
       return;
     }
     setCircuit(EMPTY(), { kind: 'typed' });
@@ -491,6 +511,7 @@ function renderLiveIdle(): void {
 }
 function applyLive(r: ReadResult, version: number): void {
   state.tally = count(state.tally, r.source, r.ms);
+  const checking = r.source === 'in_cloud' && state.src.kind === 'device' && state.src.live === true;
   // A read of a sketch that has changed since it was exported is a read of a half-drawn circuit. The
   // loop is already about to read the newer one, so count this read and wait for that.
   if (version !== sketch.model.version && liveAuto()) {
@@ -505,25 +526,29 @@ function applyLive(r: ReadResult, version: number): void {
   let t = r.net ? (changed ? 'The whole circuit, read ' + where + ': ' + r.net.parts.length + ' parts.' : 'Read ' + where + ': the same circuit.')
     : !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
     : changed ? 'Board rebuilt from a read ' + where + '.' : 'Read ' + where + ': the same circuit.';
+  if (checking) {
+    const ms = num(r.ms / 1000, 1) + ' s';
+    t = !changed ? 'Checked in the cloud in ' + ms + ': Gemini read the same circuit.'
+      : r.net ? 'Checked in the cloud in ' + ms + ': Gemini read the whole circuit, ' + r.net.parts.length + ' parts, differently, so its reading is shown.'
+      : 'Checked in the cloud in ' + ms + ': Gemini read it differently, so its reading is shown.';
+  }
   if (r.branches && !r.net) t += ' It saw a split in the wire, or a part it does not know.';
+  if (r.source === 'on_device' && navigator.onLine) t += ' Gemini in the cloud checks it when you pause.';
   strip(r.source === 'on_device' ? 'dev' : 'cloud', t);
   renderTally();
-  // The hybrid rule, acted on: when the small model says the drawing is beyond it (a split wire, a part
-  // it does not know), the same sketch goes to the bigger model in the cloud, once, and the page says so.
-  if (r.source === 'on_device' && r.branches && navigator.onLine && escalatedFor !== version) {
-    // At most one automatic whole-circuit read every 15 s while you draw, so the cloud is never
-    // called in a loop; between them, the strip offers the button.
-    const wait = ESCALATE_GAP_MS - (performance.now() - escalatedAt);
-    if (wait > 0) {
-      strip('cloud', t + ' Gemini read the whole circuit ' + num((performance.now() - escalatedAt) / 1000, 0) + ' s ago; press Read it in the cloud to read your changes.');
-      return;
-    }
-    escalatedFor = version; escalatedAt = performance.now();
-    void liveCloudRead('The model on this computer saw a split or a part it does not know, so Gemini in the cloud is reading the whole circuit.');
-  }
+  if (r.source === 'on_device') cloudCheck.schedule(version, r.branches);
 }
-const ESCALATE_GAP_MS = 15_000;
-let escalatedFor = -1, escalatedAt = -Infinity;
+
+/* The hybrid rule, acted on: once the pen has rested, Gemini in the cloud checks the sketch the device
+   read (src/check.ts says when). */
+const cloudCheck = new CloudCheck(
+  { now: () => performance.now(), setTimer: (fn, ms) => window.setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id) },
+  {
+    still: (v) => v === sketch.model.version && !sketch.drawing && !sketch.model.blank && !live.isRunning,
+    online: () => navigator.onLine,
+    run: (beyond) => void liveCloudRead(beyond ? 'The model on this computer saw a split or a part it does not know, so Gemini in the cloud is reading the whole circuit.' : 'Gemini in the cloud is checking the finished drawing.'),
+  },
+);
 const live = new LiveLoop<ReadResult>({
   settleMs: 900, minGapMs: 400, busy: () => sketch.drawing,
   run: async () => readDrawing(await sketch.toPng(EXPORT_PX), 'auto'),
@@ -550,9 +575,12 @@ sketch.onChange = (v) => {
 async function liveCloudRead(reason = 'Gemini in the cloud is reading your sketch'): Promise<void> {
   if (sketch.model.blank) return;
   if (!navigator.onLine) { strip('cloud', 'No internet connection, so the cloud cannot read this sketch. Reads on this computer carry on.'); return; }
+  cloudCheck.started();
   const b = $<HTMLButtonElement>('#liveCloud');
   b.disabled = true; paper.classList.add('reading'); strip('live cloud', reason);
-  try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX), 'cloud'), sketch.model.version); }
+  // The version is taken before the read, so a reply about an older sketch is never shown over newer strokes.
+  const v = sketch.model.version;
+  try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX), 'cloud'), v); }
   catch (e) { strip('cloud', 'The cloud read stopped: ' + esc(friendly(e))); }
   finally { b.disabled = false; paper.classList.remove('reading'); }
 }

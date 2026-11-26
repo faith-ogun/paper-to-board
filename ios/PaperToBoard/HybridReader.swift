@@ -2,17 +2,40 @@
    the on-device model; Firebase AI Logic supplies Gemini as a model for the same framework
    (`FirebaseAI.geminiLanguageModel`), so both sides take the same prompt, picture and typed answer.
 
-   The rule, as on the web: read on the phone first, because it is free, private and quick enough to
-   repeat after every pause of the pen. If the phone's model says the drawing is beyond it (a split
-   wire, a part it does not know), the same drawing goes once to the bigger Gemini model, which reads
-   the whole circuit as a netlist (NetReading.swift). If the phone has no model, or its model fails,
-   Gemini Flash-Lite reads it as one loop, and the bigger model again reads what that says is beyond
-   it. A netlist that is one plain loop goes back to the chain, so simple drawings get the original
-   board. The page always says which answered. */
+   The rules, as on the web. A sketch is read on the phone first, because that is free, private and
+   quick enough to repeat after every pause of the pen. If the phone's model says the drawing is beyond
+   it (a split wire, a part it does not know), the same drawing goes once to the bigger Gemini model,
+   which reads the whole circuit as a netlist (NetReading.swift). If the phone has no model, or its
+   model fails, Gemini Flash-Lite reads it as one loop, and the bigger model again reads what that says
+   is beyond it. A netlist that is one plain loop goes back to the chain, so simple drawings get the
+   original board. The page always says which answered.
+
+   BoardModel adds two rules on top, from the twenty-drawing test on real paper (26 Nov 2026): a photo
+   goes straight to the bigger model whenever there is a connection, and a finished sketch is checked
+   by it once the pen has rested, because on photos the phone's model misread values and never said
+   when a drawing was beyond it. */
 import Foundation
 import CoreGraphics
+import Network
 import FoundationModels
 import FirebaseAILogic
+
+/// Whether the phone has a connection, kept up to date by Network's path monitor. A photo goes to the
+/// cloud only when this says yes; without a connection the phone's model reads it.
+final class NetworkWatch: @unchecked Sendable {
+    static let shared = NetworkWatch()
+    private let monitor = NWPathMonitor()
+    private let lock = NSLock()
+    private var isOnline = true
+    var online: Bool { lock.lock(); defer { lock.unlock() }; return isOnline }
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            self.lock.lock(); self.isOnline = path.status == .satisfied; self.lock.unlock()
+        }
+        monitor.start(queue: DispatchQueue(label: "app.papertoboard.network"))
+    }
+}
 
 enum ReadSource: String, Sendable { case device, cloud }
 enum ReadWhere: Sendable { case auto, device, cloud }
@@ -106,18 +129,36 @@ final class HybridReader {
         return big
     }
 
+    /// The whole-circuit reader: Firebase AI Logic's own model API rather than Apple's session, because
+    /// only this one takes a thinking level. Low thinking gives the same netlists as the default on our
+    /// test drawings in a fraction of the time (vault/50_Results/Whole-circuit reads in the cloud.md);
+    /// at the default, one read of a photo in the simulator sat for 60 s before failing (26 Nov 2026).
+    /// The answer is JSON in the web page's netlist shape, read by Net.swift's `readNetlist`.
+    private lazy var wholeModel = ai.generativeModel(
+        modelName: Self.hardModel,
+        generationConfig: GenerationConfig(
+            responseMIMEType: "application/json",
+            responseSchema: .object(
+                properties: [
+                    "v": .double(),
+                    "parts": .array(items: .object(
+                        properties: ["id": .string(), "k": .enumeration(values: netKinds), "x": .string(), "c": .string()],
+                        optionalProperties: ["x", "c"])),
+                    "nets": .array(items: .array(items: .string())),
+                    "u": .array(items: .string()),
+                ],
+                optionalProperties: ["u"]),
+            thinkingConfig: ThinkingConfig(thinkingLevel: .low)),
+        requestOptions: RequestOptions(timeout: 45))
+
     /// The whole circuit as a netlist, read by the bigger cloud model. One plain loop goes back to the
     /// chain and its original board; anything else stays a netlist.
     private func whole(_ image: CGImage) async throws -> ReadOutcome {
         let clock = ContinuousClock(), t0 = clock.now
-        let session = LanguageModelSession(model: ai.geminiLanguageModel(name: Self.hardModel))
-        let reading = try await session.respond(generating: NetReading.self) {
-            netPrompt
-            Attachment<ImageAttachmentContent>(image)
-        }.content
+        let response = try await wholeModel.generateContent(netPrompt, image)
         let d = clock.now - t0
         let seconds = Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
-        let net = fromNetModel(reading.model), chain = toChain(net)
+        let net = try readNetlist(response.text ?? ""), chain = toChain(net)
         return ReadOutcome(circuit: chain ?? Circuit(volts: net.volts, chain: []), net: chain == nil ? net : nil, beyond: chain == nil,
                            source: .cloud, model: Self.hardModel, seconds: seconds)
     }

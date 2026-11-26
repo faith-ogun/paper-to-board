@@ -22,3 +22,6 @@ ios/*.xcodeproj/project.xcworkspace/xcuserdata/
 ios/.appcheck-debug-token
 ios/Config/Secrets.xcconfig
 public/_test/
+
+# The twenty-drawing test: screen recordings are hundreds of MB
+twenty-drawings/recordings/*.mp4

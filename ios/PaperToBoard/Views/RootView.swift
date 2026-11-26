@@ -76,7 +76,7 @@ struct EngineLine: View {
         let ready = state.isReady && !failed
         HStack(spacing: 8) {
             Circle().fill(ready ? Ink.biro : Ink.cloud).frame(width: 9, height: 9)
-            Text(ready ? "On-device model ready: drawings stay on this iPhone" : {
+            Text(ready ? "On-device model ready: your sketch is read on this iPhone" : {
                 if failed { return "Apple's model on this iPhone could not run: the cloud reads drawings when you ask" }
                 if case .unavailable(let why) = state { return why + ": the cloud reads drawings" }
                 return "The on-device model cannot see pictures here: the cloud reads drawings"
@@ -199,8 +199,10 @@ struct PhotoCard: View {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }.buttonStyle(.borderedProminent)
                 }
-                PhotosPicker(selection: $item, matching: .images) { Label("Choose a photo", systemImage: "photo") }.buttonStyle(.bordered)
+                PhotosPicker(selection: $item, matching: .images) { Label("Choose a photo", systemImage: "photo").lineLimit(1).minimumScaleFactor(0.7) }.buttonStyle(.bordered)
             }
+            Text("A photo is read whole by Gemini in the cloud. With no connection, the phone's model reads it.")
+                .font(.footnote).foregroundStyle(Ink.soft)
             Text("Or try one of these drawings:").font(.footnote.weight(.semibold)).foregroundStyle(Ink.soft)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {

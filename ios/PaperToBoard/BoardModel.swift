@@ -59,6 +59,11 @@ final class BoardModel: ObservableObject {
     private var strokeCount = 0
     private var version = 0, taken = -1
     private var debounce: Task<Void, Never>? = nil
+    /// The cloud check of a finished sketch, waiting for the pen to rest.
+    private var checkTask: Task<Void, Never>? = nil
+    private var checkedAt: ContinuousClock.Instant? = nil
+    /// The check waits this long after a read on the phone, and runs at most once in this many seconds.
+    private static let checkQuiet = 3.0, checkGap = 15.0
     @Published private(set) var deviceFailed = false
     let reader = HybridReader()
 
@@ -69,7 +74,7 @@ final class BoardModel: ObservableObject {
     /// How many steps there are: the board's items, and on the netlist path one last check.
     var stepCount: Int { net != nil ? netStepTexts.count : plan.items.count }
 
-    init() { idleStrip() }
+    init() { _ = NetworkWatch.shared; idleStrip() }
 
     // MARK: the circuit
 
@@ -169,6 +174,7 @@ final class BoardModel: ObservableObject {
 
     private func changed() {
         version += 1
+        checkTask?.cancel()
         if blank {
             debounce?.cancel()
             taken = version
@@ -198,9 +204,43 @@ final class BoardModel: ObservableObject {
             reading = false
             if r.note != nil { deviceFailed = true }
             apply(r, version: v, live: true)
+            if r.source == .device && v == version { scheduleCloudCheck(version: v) }
         } catch {
             reading = false
             strip = "The model stopped: \(error.localizedDescription) It tries again after your next stroke."
+        }
+        if version != taken && autoRead { schedule(0.4) }
+    }
+
+    /// The cloud check of a finished sketch: once the pen has rested, Gemini 3.8 Flash reads the whole
+    /// drawing and, when it reads it differently, its reading is shown. At most one every 15 s, so the
+    /// cloud is never called in a loop.
+    private func scheduleCloudCheck(version v: Int) {
+        checkTask?.cancel()
+        guard NetworkWatch.shared.online else { return }
+        var wait = Self.checkQuiet
+        if let at = checkedAt {
+            let d = ContinuousClock.now - at
+            wait = max(wait, Self.checkGap - (Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18))
+        }
+        checkTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            await self?.cloudCheck(version: v)
+        }
+    }
+
+    private func cloudCheck(version v: Int) async {
+        guard mode == .draw, v == version, !reading, !blank, NetworkWatch.shared.online, let image = exportSketch() else { return }
+        checkedAt = .now
+        reading = true; strip = "Gemini in the cloud is checking the finished drawing"
+        do {
+            let r = try await reader.read(image, where: .cloud)
+            reading = false
+            apply(r, version: v, live: true, checking: true)
+        } catch {
+            reading = false
+            strip = "The cloud check stopped: \(error.localizedDescription) The reading shown is the phone's."
         }
         if version != taken && autoRead { schedule(0.4) }
     }
@@ -210,6 +250,7 @@ final class BoardModel: ObservableObject {
         if mode == .draw { image = blank ? nil : exportSketch() } else { image = photo.flatMap { Self.normalised($0) } }
         guard let image, !reading else { return }
         let v = version
+        checkTask?.cancel(); checkedAt = .now
         reading = true; strip = "Gemini in the cloud is reading the whole circuit"
         if mode == .photo { handoff = nil }
         do {
@@ -224,7 +265,7 @@ final class BoardModel: ObservableObject {
         }
     }
 
-    private func apply(_ r: ReadOutcome, version v: Int, live: Bool) {
+    private func apply(_ r: ReadOutcome, version v: Int, live: Bool, checking: Bool = false) {
         if r.source == .device { tally.device += 1 } else { tally.cloud += 1 }
         tally.last = r.seconds
         let place = (r.source == .device ? "on this iPhone" : "in the cloud") + " in " + num(r.seconds, 1) + " s"
@@ -242,8 +283,15 @@ final class BoardModel: ObservableObject {
             t = (r.escalatedFromDevice ? "The phone's model saw a split or a part it does not know" : "Gemini Flash-Lite saw more than one plain loop")
                 + ", so Gemini 3.8 Flash read the whole circuit in the cloud. " + t
         }
+        if checking {
+            let s = num(r.seconds, 1) + " s"
+            t = !changed ? "Checked in the cloud in \(s): Gemini read the same circuit."
+                : r.net.map { "Checked in the cloud in \(s): Gemini read the whole circuit, \($0.parts.count) parts, differently, so its reading is shown." }
+                ?? "Checked in the cloud in \(s): Gemini read it differently, so its reading is shown."
+        }
         if r.beyond && r.net == nil { t += " It saw a split in the wire, or a part it does not know." }
         if let note = r.note { t += " " + note + " After you change the drawing, tap Read it in the cloud." }
+        if live && r.source == .device && r.note == nil && NetworkWatch.shared.online { t += " Gemini in the cloud checks it when you pause." }
         strip = t
     }
 
@@ -278,31 +326,59 @@ final class BoardModel: ObservableObject {
 
     // MARK: photos
 
-    func readPhoto(_ ui: UIImage) async {
+    /// A photo of paper goes to the cloud's whole-circuit read whenever there is a connection: on 21
+    /// photos of real paper it read every one right, while the phone's model read 5 of the 12 one-loop
+    /// photos right, passed a backwards LED and never said when a drawing was beyond it (26 Nov 2026,
+    /// vault/50_Results/The twenty-drawing test, run 1.md). With no connection, or for the prepared
+    /// example drawings (clean, and there to show the phone's model at work), the phone reads first.
+    func readPhoto(_ ui: UIImage, example: Bool = false) async {
         photo = ui; handoff = nil
         guard let image = Self.normalised(ui), !reading else { return }
         reading = true
+        let online = NetworkWatch.shared.online
+        var fellBack: String? = nil
         do {
-            var r = try await reader.read(image, where: .auto)
-            if !r.escalated && r.net == nil && r.circuit.chain.isEmpty {
-                // Nothing found as one loop: as on the web, the bigger model reads the whole circuit, once.
-                handoff = (r.source == .device ? "This one is beyond the on-device model" : "This is more than one plain loop")
-                    + ": it found no parts, so Gemini in the cloud is reading the whole circuit now."
-                r = try await reader.escalate(image, fromDevice: r.source == .device)
+            var r: ReadOutcome
+            if !example && online {
+                do { r = try await reader.read(image, where: .cloud) }
+                catch {
+                    // The cloud is out of reach (a dropped connection, a refused pass): the phone reads it, and
+                    // says so. If the phone cannot either, the cloud's error is the one worth showing.
+                    let cloudError = error
+                    guard deviceState.isReady else { throw cloudError }
+                    do { r = try await reader.read(image, where: .device) } catch { throw cloudError }
+                    fellBack = cloudError.localizedDescription
+                }
+            } else if !example {
+                r = try await reader.read(image, where: deviceState.isReady ? .device : .auto)
+            } else {
+                r = try await reader.read(image, where: .auto)
+                if !r.escalated && r.net == nil && r.circuit.chain.isEmpty && online {
+                    // Nothing found as one loop: as on the web, the bigger model reads the whole circuit, once.
+                    handoff = (r.source == .device ? "This one is beyond the on-device model" : "This is more than one plain loop")
+                        + ": it found no parts, so Gemini in the cloud is reading the whole circuit now."
+                    r = try await reader.escalate(image, fromDevice: r.source == .device)
+                }
             }
             reading = false
             apply(r, version: version, live: false)
             photoHandoff(r)
+            if let why = fellBack {
+                handoff = "The cloud could not read it (\(why)), so the phone's model read it instead. Check each part and value against your drawing."
+            } else if !example && r.source == .device {
+                handoff = "Read on this iPhone, because there is no connection. Photos of paper are read more reliably by Gemini in the cloud, so check each part and value against your drawing, and tap Read it in the cloud when you are back online."
+            }
         } catch {
             reading = false
             setCircuit(.empty, source: nil)
-            handoff = "The drawing could not be read: \(error.localizedDescription)"
+            handoff = online ? "The drawing could not be read: \(error.localizedDescription)"
+                : "There is no connection, and the phone's model could not read it: \(error.localizedDescription)"
         }
     }
 
     func readExample(_ name: String) async {
         guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let ui = UIImage(contentsOfFile: url.path) else { return }
-        await readPhoto(ui)
+        await readPhoto(ui, example: true)
     }
 
     #if DEBUG
