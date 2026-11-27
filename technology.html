@@ -23,51 +23,100 @@
   <section class="tech-hero">
     <p class="eyebrow">Technology</p>
     <h1>One call. Two places.<br><mark>The code decides.</mark></h1>
-    <p class="lead">The small model inside Chrome reads your sketch as you draw, because it is free, private and quick enough to run again after every pause of the pen. A photo of paper, a sketch once you stop drawing, and any circuit with a chip, a Raspberry Pi or a transistor in it are read whole by Gemini in the cloud, which read all 21 of our test photos of real paper right. Plain code does everything that has a right answer. One Firebase AI Logic call covers both, and the page always says which one answered.</p>
+    <p class="lead">Gemini Nano in Chrome reads your sketch while you draw, free and on this computer. Gemini in the cloud reads photos and checks the finished drawing. Plain code, never a model, decides whether the circuit is safe and where every part goes.</p>
+    <ul class="stack" aria-label="What it is built with">
+      <li><span class="dot code"></span>Firebase AI Logic, hybrid</li>
+      <li><span class="dot code"></span>Firebase App Check</li>
+      <li><span class="dot code"></span>Firebase Hosting</li>
+      <li><span class="dot dev"></span>Gemini Nano in Chrome</li>
+      <li><span class="dot dev"></span>Apple Foundation Models</li>
+      <li><span class="dot cloud"></span>Gemini 3.8 Flash</li>
+      <li><span class="dot cloud"></span>Gemini 3.5 Flash-Lite</li>
+    </ul>
   </section>
 
-  <section class="flow" aria-label="How a drawing becomes a board">
-    <svg viewBox="0 0 1120 300" role="img" aria-label="Your drawing goes to one Firebase AI Logic call: a sketch is read by Gemini Nano on this computer after every pause; a photo, a finished sketch and anything beyond one loop are read whole by Gemini in the cloud; either way parts and wires come back as structured JSON, and plain code turns them into the verdict, the board and the steps.">
-      <defs>
-        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
-      </defs>
-      <g class="edges" fill="none" stroke-width="2.5" stroke-linecap="round">
-        <path d="M150 150H198" marker-end="url(#ah)"/>
-        <path d="M390 150C420 150 410 70 438 70" marker-end="url(#ah)"/>
-        <path d="M390 150C420 150 410 230 438 230" marker-end="url(#ah)"/>
-        <path d="M660 70C690 70 680 150 708 150" marker-end="url(#ah)"/>
-        <path d="M660 230C690 230 680 150 708 150" marker-end="url(#ah)"/>
-        <path d="M860 150H908" marker-end="url(#ah)"/>
-      </g>
-      <text class="lbl" x="398" y="96" text-anchor="end">a sketch</text>
-      <text class="lbl" x="398" y="214" text-anchor="end">a photo, a check</text>
-
-      <g class="node plain"><rect x="0" y="110" width="150" height="80" rx="14"/><text class="n" x="75" y="145" text-anchor="middle">Your drawing</text><text class="s" x="75" y="168" text-anchor="middle">paper or photo</text></g>
-      <g class="node plain"><rect x="200" y="110" width="190" height="80" rx="14"/><text class="n" x="295" y="145" text-anchor="middle">Firebase AI Logic</text><text class="s" x="295" y="168" text-anchor="middle">device or cloud, by job</text></g>
-      <g class="node dev"><rect x="440" y="30" width="220" height="80" rx="14"/><text class="n" x="550" y="65" text-anchor="middle">Gemini Nano, here</text><text class="s" x="550" y="88" text-anchor="middle">after every pause · free · private</text></g>
-      <g class="node cloud"><rect x="440" y="190" width="220" height="80" rx="14"/><text class="n" x="550" y="225" text-anchor="middle">Gemini in the cloud</text><text class="s" x="550" y="248" text-anchor="middle">the whole circuit · App Check</text></g>
-      <g class="node plain"><rect x="710" y="110" width="150" height="80" rx="14"/><text class="n" x="785" y="145" text-anchor="middle">Parts and wires</text><text class="s" x="785" y="168" text-anchor="middle">structured JSON</text></g>
-      <g class="node ink"><rect x="910" y="110" width="210" height="80" rx="14"/><text class="n" x="1015" y="145" text-anchor="middle">Plain code decides</text><text class="s" x="1015" y="168" text-anchor="middle">solver · rules · board</text></g>
-    </svg>
+  <section class="arch" aria-labelledby="archH">
+    <h2 class="sec" id="archH"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11a6 6 0 0 1-6 6H8"/></svg></span>How a drawing becomes a board</h2>
+    <div class="arch-grid">
+      <div class="arch-col centre">
+        <p class="arch-h"><span class="arch-n">1</span>Your drawing</p>
+        <div class="abox"><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5z"/><path d="M13.5 7l3.5 3.5"/></svg></span><div><b>A sketch on the page</b><span>sent as a PNG each time the pen pauses</span></div></div>
+        <div class="abox"><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span><div><b>A photo of paper</b><span>JPEG or PNG, from the camera or a file</span></div></div>
+      </div>
+      <div class="arch-arrow" aria-hidden="true"></div>
+      <div class="arch-col">
+        <p class="arch-h"><span class="arch-n">2</span>Firebase AI Logic <code>firebase/ai</code></p>
+        <div class="call">
+          <div class="call-top"><b>Live read</b><code>PREFER_ON_DEVICE</code></div>
+          <div class="route"><span class="pill dev">Gemini Nano in Chrome</span><span class="or">no model:</span><span class="pill cloud"><span data-model="fallback">gemini-3.5-flash-lite</span></span></div>
+          <span class="call-out">The parts in order, as JSON</span>
+        </div>
+        <div class="call">
+          <div class="call-top"><b>Whole circuit</b><code>ONLY_IN_CLOUD</code></div>
+          <div class="route"><span class="pill cloud"><span data-model="read">gemini-3.8-flash</span>, low thinking</span></div>
+          <span class="call-out">Every part, pin and wire, as a netlist. Runs for a photo, 3 s after the pen rests, when the device says the drawing is beyond it, or when you ask.</span>
+        </div>
+        <div class="call">
+          <div class="call-top"><b>Explain</b><code>PREFER_ON_DEVICE</code></div>
+          <div class="route"><span class="pill dev">Gemini Nano, streamed</span><span class="or">else</span><span class="pill cloud"><span data-model="fallback">gemini-3.5-flash-lite</span></span></div>
+          <span class="call-out">What the circuit does, in 11 languages</span>
+        </div>
+        <p class="gate"><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>App Check guards every cloud call. No key in the page.</p>
+      </div>
+      <div class="arch-arrow" aria-hidden="true"></div>
+      <div class="arch-col ink">
+        <p class="arch-h"><span class="arch-n">3</span>Plain code decides</p>
+        <ol class="pipe">
+          <li><b>Parse</b> the JSON against the schema</li>
+          <li><b>Solve</b> every current by nodal analysis</li>
+          <li><b>Check</b> current, polarity, shorts, ratings, chips and boards</li>
+          <li><b>Place</b> each part on the breadboard</li>
+          <li><b>Write</b> the steps and the parts list</li>
+        </ol>
+        <p class="pipe-foot">TypeScript, 151 tests. The same drawing always gives the same board.</p>
+      </div>
+      <div class="arch-arrow" aria-hidden="true"></div>
+      <div class="arch-col centre">
+        <p class="arch-h"><span class="arch-n">4</span>On the page</p>
+        <div class="verdicts"><span class="vchip go">GO</span><span class="vchip warn">CHECK</span><span class="vchip stop">STOP</span></div>
+        <div class="abox"><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h.01M11 9h.01M15 9h.01M7 13h.01M11 13h.01M15 13h.01M3 16h18"/></svg></span><div><b>The board, step by step</b><span>read aloud if you like</span></div></div>
+        <div class="abox"><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span><div><b>Every reading labelled</b><span>this computer or the cloud, and how long it took</span></div></div>
+      </div>
+    </div>
+    <div class="arch-notes">
+      <p><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/><path d="M3 3l18 18"/></svg></span><span><b>Offline.</b> A service worker keeps the page, so the device read, the check and the board work with no connection.</span></p>
+      <p><span class="ai-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span><span><b>On the iPhone,</b> the same four steps: Apple's on-device model, Firebase AI Logic for iOS, App Attest, and the engine in Swift.</span></p>
+    </div>
   </section>
 
   <section class="stats" aria-label="Numbers">
-    <div class="stat"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><b>3 to 4 s</b><span>a read on this computer, measured 21 Nov 2026</span></div></div>
-    <div class="stat"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span><div><b>21 of 21</b><span>photos of real paper read right in the cloud, median 2.9 s, 26 Nov 2026</span></div></div>
-    <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span><div><b>150 tests</b><span>on the code that decides</span></div></div>
-    <div class="stat"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5a2.5 2.5 0 0 0-4.5 1.5v6M8 13h5M8 16h8"/></svg></span><div><b>A hundredth of a cent</b><span>per cloud read, with a €5 monthly budget alert; a read on the device costs nothing</span></div></div>
+    <div class="stat"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><b>3 to 4 s</b><span>a read on this computer, 21 Nov 2026</span></div></div>
+    <div class="stat"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span><div><b>21 of 21</b><span>photos of real paper read right in the cloud, median 2.9 s</span></div></div>
+    <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span><div><b>151 tests</b><span>on the code that decides</span></div></div>
+    <div class="stat"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5a2.5 2.5 0 0 0-4.5 1.5v6M8 13h5M8 16h8"/></svg></span><div><b>About €0.0001</b><span>a cloud read; a read on the device is free</span></div></div>
   </section>
 
-  <section class="split3" aria-label="Who does what">
-    <div class="dev"><h3><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>On this computer</h3><p>Gemini Nano, the model built into Chrome, turns your sketch into a list of parts in order, again after every pause while you draw, and reads a photo when there is no connection. It also explains the circuit in your language, when it knows that language. Its reads never leave the computer and cost nothing.</p></div>
-    <div class="code"><h3><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg></span>Plain code</h3><p>A circuit solver works out every current it can stand behind, and rules catch what numbers cannot: 5 V on a 3.3 V pin, a missing base resistor, grounds not joined. Code places every part on the board and writes the steps, the parts list and the share link. The AI never says yes or no to a circuit, and the same drawing always gives the same board.</p></div>
-    <div class="cloud"><h3><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span>The cloud, for the whole circuit</h3><p>Gemini in the cloud, through Firebase AI Logic, reads every photo of paper as a whole circuit, checks your sketch once you stop drawing, and reads anything the small model says is beyond it: branches, chips, boards. It also reads anything when the device has no model. No key sits in the page: Firebase App Check vouches for it.</p></div>
-  </section>
-
-  <section class="facts" aria-label="Three rules">
-    <div class="card"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11a6 6 0 0 1-6 6H8"/></svg></span><h2 class="sec">One call, two places</h2><p>The page asks Firebase AI Logic for a reading in <span class="mono">PREFER_ON_DEVICE</span> mode. When Chrome's model is present and downloaded, your sketch goes to it after every pause and never leaves the computer. When it is not, the same call goes to <span class="mono" id="cloudModel"></span> in the cloud. A photo of paper, a sketch once you stop drawing, and a drawing the small model says is beyond it go to <span class="mono">gemini-3.8-flash</span>, which sees the picture at full size and reads the whole circuit: every part, its pins and every wire. The answer carries where it came from, and every reading on the page is labelled with it.</p></div>
-    <div class="card"><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><h2 class="sec">What the model may and may not do</h2><p>The model reads: it turns a picture into a list of parts, values and directions as structured JSON, against a schema. It does not check, place or decide. The circuit solver (nodal analysis), the rules, the E12 resistor series, the breadboard layout and the steps are plain TypeScript with tests.</p></div>
-    <div class="card"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M4 20v-5h5"/></svg></span><h2 class="sec">Why live reading stays on the device</h2><p>While you draw, the sketch is read after every pause, one read at a time: a lesson of thirty people drawing would be thousands of reads an hour. That is only sensible when a read is free, takes a few seconds and needs no connection, which is true of the model on the computer. When you stop drawing, one cloud read checks the finished sketch, at most one every 15 seconds. Without a model on the computer the page reads when you press the button, so the cloud is never called in a loop.</p></div>
+  <section class="facts six" aria-label="The rules">
+    <div class="card"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11a6 6 0 0 1-6 6H8"/></svg></span><h3>One call, two places</h3>
+<pre class="snip"><code>getGenerativeModel(ai, {
+  mode: InferenceMode.<em>PREFER_ON_DEVICE</em>,
+  inCloudParams: {
+    model: '<span data-model="fallback">gemini-3.5-flash-lite</span>' },
+})</code></pre>
+      <p>Gemini Nano answers when Chrome has it; otherwise the same call goes to the cloud. Each reading is labelled from <span class="mono">inferenceSource</span>.</p></div>
+    <div class="card"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8"/></svg></span><h3>The whole circuit in the cloud</h3>
+<pre class="snip cloud"><code>mode: InferenceMode.<em>ONLY_IN_CLOUD</em>,
+model: '<span data-model="read">gemini-3.8-flash</span>',
+thinkingLevel: ThinkingLevel.LOW,
+responseSchema: netSchema</code></pre>
+      <p>For photos, finished sketches and chips, boards or branches.</p></div>
+    <div class="card"><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg></span><h3>The model reads, the code decides</h3>
+<pre class="snip ink"><code>const v = check(circuit);
+v.level  <i>// 'go' | 'warn' | 'stop'</i></code></pre>
+      <p>Models only turn a picture into JSON against a schema. The solver, the rules, the board and the steps are TypeScript with tests.</p></div>
+    <div class="card"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M4 20v-5h5"/></svg></span><h3>Live reads stay free</h3><p>A class of thirty drawing makes thousands of reads an hour, free on the device. The cloud checks once you stop, at most every 15 s.</p></div>
+    <div class="card"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><h3>No key in the page</h3><p>App Check is enforced: reCAPTCHA Enterprise on the web, App Attest on the iPhone. A call without a valid pass gets a 401.</p></div>
+    <div class="card"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/><path d="M3 3l18 18"/></svg></span><h3>Works offline</h3><p>After one visit the page opens with no connection. The device reads, and the check and the board still work.</p></div>
   </section>
 
   <section class="modes" aria-labelledby="modesH">
@@ -76,12 +125,12 @@
       <table>
         <thead><tr><th>Job</th><th>Mode</th><th>Why</th></tr></thead>
         <tbody>
-          <tr><td>Reading the sketch after every pause</td><td><span class="mono">PREFER_ON_DEVICE</span></td><td>Free, a few seconds, no connection needed, and nothing in a circuit drawing is private, so the silent fall-back to the cloud when there is no model is safe.</td></tr>
-          <tr><td>Reading a photo of paper</td><td><span class="mono">ONLY_IN_CLOUD</span>; the device only with no connection</td><td>On 21 photos of real biro drawings (26 Nov 2026) the cloud read all 21 right. Apple's model on an iPhone read 5 of the 12 one-loop photos right, missed a backwards LED, and never said when a drawing was beyond it. A safety check cannot stand on that, so a photo read on the device says so and offers the cloud.</td></tr>
-          <tr><td>Checking the sketch once you stop drawing, and a sketch the small model says is beyond it</td><td><span class="mono">ONLY_IN_CLOUD</span>, automatically, at most once every 15 seconds</td><td>Gemini 3.8 Flash reads the whole circuit: every part, its pins and every wire. When it reads the sketch differently from the device, its reading is shown, and the strip says so.</td></tr>
-          <tr><td>"Read it in the cloud" when you ask</td><td><span class="mono">ONLY_IN_CLOUD</span></td><td>The bigger model as a second opinion on demand, for about a hundredth of a cent.</td></tr>
-          <tr><td>Explaining the circuit in your language</td><td><span class="mono">PREFER_ON_DEVICE</span>, per language</td><td>The device answers in the languages it knows; the cloud answers in the rest.</td></tr>
-          <tr><td>No connection</td><td>Device only</td><td>The page is cached after the first visit; the on-device read of a sketch or a photo, the check and the board all work offline. The cloud button rests until the connection is back.</td></tr>
+          <tr><td>Reading the sketch after every pause</td><td><span class="mono">PREFER_ON_DEVICE</span></td><td>Free, a few seconds, no connection needed.</td></tr>
+          <tr><td>Reading a photo of paper</td><td><span class="mono">ONLY_IN_CLOUD</span>; the device when offline</td><td>The cloud read 21 of 21 test photos right; the phone's model 5 of 12, so a device read of a photo says to check it.</td></tr>
+          <tr><td>Checking the finished sketch</td><td><span class="mono">ONLY_IN_CLOUD</span>, 3 s after the pen rests</td><td>A stronger second read, at most every 15 s. Where it differs, its reading is shown.</td></tr>
+          <tr><td>"Read it in the cloud"</td><td><span class="mono">ONLY_IN_CLOUD</span></td><td>A second opinion when you ask.</td></tr>
+          <tr><td>Explaining the circuit</td><td><span class="mono">PREFER_ON_DEVICE</span>, per language</td><td>The device writes the languages it knows; the cloud the rest.</td></tr>
+          <tr><td>No connection</td><td>Device only</td><td>The read, the check and the board all work; the cloud button waits.</td></tr>
         </tbody>
       </table>
     </div>
@@ -90,16 +139,21 @@
   <section class="iphone card" aria-labelledby="iphoneH">
     <div class="iphone-text">
       <h2 class="sec" id="iphoneH"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span>On the iPhone too</h2>
-      <p>The same idea runs as an iPhone app. You draw on ruled paper with your finger, and Apple's model on the phone reads it after every pause. That model can look at pictures from iOS 27, and it answers the same typed question as Chrome's model: the supply, the parts in order, each value and each LED's direction. A photo of paper is read whole by Gemini in the cloud, as on this page.</p>
-      <p>When the phone has no model, or its read fails, Gemini in the cloud answers through Firebase AI Logic for iOS, inside the same Apple session, so both sides give the same kind of answer. iOS has no hybrid switch like <span class="mono">PREFER_ON_DEVICE</span>, so the app makes these choices itself, by the same rules as this page: the cloud checks a finished sketch, and reads a photo or any circuit beyond one loop whole with Gemini 3.8 Flash. The solver, the rules, the board and the steps are the same code ported to Swift, with 76 tests, and App Check uses App Attest, so only the genuine app can reach the cloud.</p>
+      <p>The same app on iOS 27. Apple's model on the phone reads your finger drawing after every pause; photos and anything beyond one loop go to Gemini 3.8 Flash. iOS has no <span class="mono">PREFER_ON_DEVICE</span> switch, so the app applies the same rules itself.</p>
+      <ul class="spec">
+        <li><span class="dot dev"></span>Apple Foundation Models on the phone</li>
+        <li><span class="dot cloud"></span>Firebase AI Logic for iOS for the cloud</li>
+        <li><span class="dot code"></span>App Check with App Attest</li>
+        <li><span class="dot code"></span>The same engine in Swift, 76 tests</li>
+      </ul>
     </div>
     <figure class="iphone-clip">
       <video src="/media/iphone-read.mp4" poster="/media/iphone-read-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Screen recording from an iPhone 17 Pro Max: a photo of a biro drawing on ruled paper is read by Apple's on-device model in 4.1 seconds, the check says GO at 15.4 mA, and the breadboard and the first step appear."></video>
-      <figcaption>Recorded on 24 Nov 2026: a photo of real paper read by the phone's own model in 4.1 s, as it is now when there is no connection.</figcaption>
+      <figcaption>24 Nov 2026: a photo read by the phone's own model in 4.1 s. Since 26 Nov, photos go to the cloud when there is a connection.</figcaption>
     </figure>
     <div class="iphone-side">
       <div class="stat"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><b>2.5 to 4.2 s</b><span>a read on an iPhone 17 Pro Max, 21 Nov 2026</span></div></div>
-      <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span><div><b>21 of 21</b><span>photos of real paper read right by the cloud; 5 of 12 by the phone, so photos go to the cloud</span></div></div>
+      <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></span><div><b>21 of 21</b><span>photos read right by the cloud; 5 of 12 by the phone</span></div></div>
       <a class="btn primary" href="https://testflight.apple.com/join/Gkk7Ma4K">Get the iPhone app on TestFlight</a>
       <p class="note">Needs iOS 27 or later. A phone without Apple's model reads through the cloud.</p>
     </div>

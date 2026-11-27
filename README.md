@@ -32,7 +32,7 @@
   <img src="https://img.shields.io/badge/on--device-Gemini_Nano-1f3c9e" alt="Reads on the device with Gemini Nano">
   <img src="https://img.shields.io/badge/cloud-3.5_Flash--Lite_·_3.8_Flash-0e8f85" alt="Reads photos and whole circuits with Gemini 3.8 Flash in the cloud, and falls back to 3.5 Flash-Lite when there is no device model">
   <img src="https://img.shields.io/badge/Firebase-AI_Logic_hybrid-FFCA28" alt="Firebase AI Logic in hybrid mode">
-  <img src="https://img.shields.io/badge/tests-150_passing-2ea043" alt="150 tests passing">
+  <img src="https://img.shields.io/badge/tests-151_passing-2ea043" alt="151 tests passing">
   <img src="https://img.shields.io/badge/App_Check-enforced-5D6B7A" alt="App Check enforced on every call">
   <img src="https://img.shields.io/badge/cloud_read-a_hundredth_of_a_cent-5D6B7A" alt="A cloud read costs about a hundredth of a cent; a device read costs nothing">
 </p>
@@ -143,7 +143,7 @@ steps say are decided by code that gives the same answer every time, and that co
 npm install
 npm run dev
 
-# The engine tests (150), and a production build into dist/
+# The engine tests (151), and a production build into dist/
 npm test
 npm run build
 
@@ -214,7 +214,7 @@ src/ai/reader.ts      one Firebase AI Logic call, device first
 src/ai/reading.ts     the prompt, the schema, the normaliser
 src/engine/           Ohm's law, E12, bands, placement, steps, share;
                       net, solve, analyse, wiring, netplace: any circuit
-tests/                150 tests over the engine, any circuit, the loop, the cloud check and the sketch
+tests/                151 tests over the engine, any circuit, the loop, the cloud check and the sketch
 prototype/            the single-file prototype the engine was ported from
 ios/                  the iPhone app: SwiftUI, Apple's model, the engine in Swift
 ```

@@ -7,7 +7,9 @@ dist/
 *.log
 .DS_Store
 firebase-debug.log*
-.claude/
+# Claude Code's local settings stay out; the Firebase agent skills used to build this app are kept.
+.claude/*
+!.claude/skills/
 research_notes/
 reports/
 

@@ -1,14 +1,14 @@
-/* Reading a drawing through Firebase AI Logic in hybrid mode.
+/* Reading a drawing through Firebase AI Logic.
 
-   PREFER_ON_DEVICE: Gemini Nano inside Chrome reads the photo when it is there and downloaded, so the
-   drawing never leaves the computer and the read costs nothing. When the device has no model, the same
-   call goes to Gemini in the cloud through Firebase. The response says which happened
-   (`inferenceSource`), and the page shows it.
+   PREFER_ON_DEVICE (the live read of a sketch): Gemini Nano inside Chrome reads it when the model is
+   there and downloaded, so the drawing never leaves the computer and the read costs nothing. When the
+   device has no model, the same call goes to Gemini in the cloud through Firebase. The response says
+   which happened (`inferenceSource`), and the page shows it.
 
-   ONLY_IN_CLOUD: used only when the person asks for it, after the on-device model has said the drawing
-   is beyond it (branches, parts it does not know, or low confidence), or after it has failed. That read
-   asks for the whole circuit as a netlist (netreading.ts), so any circuit can be read: a Raspberry Pi,
-   a transistor, a 555. */
+   ONLY_IN_CLOUD (the whole circuit, as a netlist; netreading.ts): a photo of paper whenever there is a
+   connection, the finished sketch once the pen has rested (cloudcheck.ts), a drawing the on-device
+   model says is beyond it, and "Read it in the cloud". On 21 photos of real paper the cloud read all
+   21 right, and that read is what lets any circuit be checked: a Raspberry Pi, a transistor, a 555. */
 import { getGenerativeModel, InferenceMode, InferenceSource, Schema, ThinkingLevel, type GenerativeModel } from 'firebase/ai';
 import { ai } from '../firebase';
 import type { Circuit } from '../engine/types';

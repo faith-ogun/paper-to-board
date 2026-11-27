@@ -96,7 +96,7 @@ function setCircuit(c: Circuit, src: SourceInfo, keepStep = false): void {
   state.net = null; state.nv = null;
   state.c = c; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
-  $('#work').hidden = false; $('#more').hidden = false;
+  $('#work').hidden = false;
   render();
 }
 function edited(c: Circuit): void { setCircuit(c, { ...state.src, edited: true }, true); }
@@ -105,7 +105,7 @@ function edited(c: Circuit): void { setCircuit(c, { ...state.src, edited: true }
 function setNet(n: Netlist, src: SourceInfo, keepStep = false): void {
   state.net = n; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
-  $('#work').hidden = false; $('#more').hidden = false;
+  $('#work').hidden = false;
   render();
 }
 function netEdited(n: Netlist): void { setNet(n, { ...state.src, edited: true }, true); }
@@ -595,7 +595,7 @@ function setMode(m: Mode): void {
     $('#sheet').hidden = true; handoff('');
     if (sketch.model.blank) {
       if (state.src.kind !== 'blank') setCircuit(EMPTY(), { kind: 'blank' });
-      else { $('#work').hidden = false; $('#more').hidden = false; render(); }
+      else { $('#work').hidden = false; render(); }
     }
     live.setEnabled(liveAuto());
     if (!sketch.model.blank && liveAuto()) live.rerun(sketch.model.version);
@@ -604,7 +604,7 @@ function setMode(m: Mode): void {
     live.setEnabled(false);
     $('#sheet').hidden = !(state.ex || state.photo);
     const shown = state.src.kind !== 'blank';
-    $('#work').hidden = !shown; $('#more').hidden = !shown;
+    $('#work').hidden = !shown;
     if (shown) render();
   }
   renderTally();
