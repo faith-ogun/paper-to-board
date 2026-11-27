@@ -1,0 +1,14 @@
+{
+  "parameters": {
+    "read_model_name": {
+      "defaultValue": { "value": "gemini-3.8-flash" },
+      "description": "The cloud model that reads a whole circuit: every photo, the finished sketch, and any drawing beyond one loop. Must be a Gemini model name (gemini-...); anything else is ignored and the app's own default is used.",
+      "valueType": "STRING"
+    },
+    "fallback_model_name": {
+      "defaultValue": { "value": "gemini-3.5-flash-lite" },
+      "description": "The cloud side of the hybrid calls (the live read and the explanation) when the device has no model. Must be a Gemini model name (gemini-...); anything else is ignored and the app's own default is used.",
+      "valueType": "STRING"
+    }
+  }
+}

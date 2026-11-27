@@ -3,7 +3,8 @@
 import { getGenerativeModel, InferenceMode, InferenceSource, type GenerativeModel } from 'firebase/ai';
 import { ai } from '../firebase';
 import { explainCreateOptions } from './device';
-import { CLOUD_FALLBACK_MODEL, type Where } from './reader';
+import { type Where } from './reader';
+import { modelName } from '../remoteconfig';
 
 export const LANG_NAME: Record<string, string> = {
   en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese',
@@ -11,13 +12,16 @@ export const LANG_NAME: Record<string, string> = {
 };
 
 const models = new Map<string, GenerativeModel>();
+/** The cloud model the explainers were built with, from Remote Config. */
+let cloudName = '';
 
 function modelFor(lang: string): GenerativeModel {
   let m = models.get(lang);
   if (!m) {
+    cloudName ||= modelName('fallback');
     m = getGenerativeModel(ai, {
       mode: InferenceMode.PREFER_ON_DEVICE,
-      inCloudParams: { model: CLOUD_FALLBACK_MODEL },
+      inCloudParams: { model: cloudName },
       onDeviceParams: { createOptions: explainCreateOptions(lang) },
     });
     models.set(lang, m);
@@ -33,5 +37,5 @@ export async function explain(prompt: string, lang: string, onChunk: (text: stri
   }
   const final = await result.response;
   const source: Where = final.inferenceSource === InferenceSource.ON_DEVICE ? 'on_device' : 'in_cloud';
-  return { source, model: source === 'on_device' ? 'Gemini Nano' : CLOUD_FALLBACK_MODEL };
+  return { source, model: source === 'on_device' ? 'Gemini Nano' : cloudName };
 }

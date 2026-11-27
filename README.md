@@ -32,7 +32,7 @@
   <img src="https://img.shields.io/badge/on--device-Gemini_Nano-1f3c9e" alt="Reads on the device with Gemini Nano">
   <img src="https://img.shields.io/badge/cloud-3.5_Flash--Lite_·_3.8_Flash-0e8f85" alt="Reads photos and whole circuits with Gemini 3.8 Flash in the cloud, and falls back to 3.5 Flash-Lite when there is no device model">
   <img src="https://img.shields.io/badge/Firebase-AI_Logic_hybrid-FFCA28" alt="Firebase AI Logic in hybrid mode">
-  <img src="https://img.shields.io/badge/tests-151_passing-2ea043" alt="151 tests passing">
+  <img src="https://img.shields.io/badge/tests-155_passing-2ea043" alt="155 tests passing">
   <img src="https://img.shields.io/badge/App_Check-enforced-5D6B7A" alt="App Check enforced on every call">
   <img src="https://img.shields.io/badge/cloud_read-a_hundredth_of_a_cent-5D6B7A" alt="A cloud read costs about a hundredth of a cent; a device read costs nothing">
 </p>
@@ -127,7 +127,7 @@ proved far better at photos (see the journey), so the phone now reads a photo on
 | The reader (`src/ai/reader.ts`) | One `getGenerativeModel` call in `PREFER_ON_DEVICE` mode with a JSON schema for both ends; the response says whether the device or the cloud answered. |
 | The engine (`src/engine/`) | Ohm's law, the E12 resistor series, colour bands, breadboard placement, the steps, the share link. Plain functions with tests. |
 | Any circuit (`src/engine/net.ts`, `solve.ts`, `analyse.ts`, `wiring.ts`, `netplace.ts`) | The netlist and its parts library (boards and their pins included), the circuit solver, the rules, the pin names and wiring words, and the breadboard layout for any circuit, checked by a test that rebuilds what the board joins. |
-| Firebase | AI Logic on the Gemini API in Google Cloud (the Agent Platform, global endpoint; about a hundredth of a cent a cloud read, with a €5 monthly budget alert), App Check (a debug token on localhost, reCAPTCHA Enterprise on the public site), Hosting. |
+| Firebase | AI Logic on the Gemini API in Google Cloud (the Agent Platform, global endpoint; about a hundredth of a cent a cloud read, with a €5 monthly budget alert), App Check (a debug token on localhost, reCAPTCHA Enterprise on the public site), Remote Config (the cloud model names, so a retired model can be swapped without a deploy), Hosting. |
 
 Read it top to bottom: the page collects ink or a photo, the loop decides when to ask, the reader
 asks Firebase once and gets a labelled answer, the engine turns that answer into a verdict and a
@@ -143,7 +143,7 @@ steps say are decided by code that gives the same answer every time, and that co
 npm install
 npm run dev
 
-# The engine tests (151), and a production build into dist/
+# The engine tests (155), and a production build into dist/
 npm test
 npm run build
 
@@ -211,11 +211,12 @@ src/live.ts           the live loop: settle, serialise, coalesce
 src/sketch/model.ts   the sketch as data: strokes, labels, versions
 src/ui/sketch.ts      the canvas: pen, label, rubber, undo, export
 src/firebase.ts       Firebase, App Check and getAI, the Firebase AI Logic service
+src/remoteconfig.ts   Remote Config: the cloud model names, changeable without a deploy
 src/ai/reader.ts      the Firebase AI Logic reads: device first, and the whole circuit in the cloud
 src/ai/reading.ts     the prompt, the schema, the normaliser
 src/engine/           Ohm's law, E12, bands, placement, steps, share;
                       net, solve, analyse, wiring, netplace: any circuit
-tests/                151 tests over the engine, any circuit, the loop, the cloud check and the sketch
+tests/                155 tests over the engine, any circuit, the loop, the cloud check, the model names and the sketch
 ios/                  the iPhone app: SwiftUI, Apple's model, the engine in Swift
 .claude/skills/       Firebase's agent skills, loaded by the coding agent that built it
 ```
@@ -228,6 +229,7 @@ ios/                  the iPhone app: SwiftUI, Apple's model, the engine in Swif
 | In the cloud | Gemini 3.5 Flash-Lite as the fallback and 3.8 Flash for hard drawings, on the Gemini API in Google Cloud, through Firebase AI Logic |
 | Trust | Firebase App Check (debug token locally, reCAPTCHA Enterprise in production) |
 | Page | Vite 8, TypeScript 5, Vitest 5, no framework |
+| Model names | Firebase Remote Config on the web (`src/remoteconfig.ts`); the names in `src/ai/modelnames.ts` are the defaults |
 | Hosting | Firebase Hosting, static files from `dist/` |
 | iPhone | SwiftUI and PencilKit; Apple's Foundation Models on the phone; Firebase AI Logic for iOS for Gemini; App Check with App Attest; TestFlight |
 

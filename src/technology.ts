@@ -6,7 +6,8 @@ import { num } from './engine/units';
 import { describe } from './engine/steps';
 import { EXAMPLES, drawingSVG, svgToPngBlob } from './ui/drawings';
 import { sameCircuit } from './ai/reading';
-import { readDrawing, CLOUD_FALLBACK_MODEL, CLOUD_READ_MODEL } from './ai/reader';
+import { readDrawing } from './ai/reader';
+import { configReady, modelName } from './remoteconfig';
 import { deviceStatus, warmDevice } from './ai/device';
 import { friendly } from './ai/errors';
 import { paintEngine } from './ui/engine';
@@ -38,8 +39,9 @@ function calmClip(): void {
 
 async function main(): Promise<void> {
   calmClip();
-  // The model names on the page come from the code that calls them, so the page cannot fall behind.
-  document.querySelectorAll<HTMLElement>('[data-model]').forEach((el) => { el.textContent = el.dataset.model === 'read' ? CLOUD_READ_MODEL : CLOUD_FALLBACK_MODEL; });
+  // The model names on the page are the ones the app will call: Remote Config's, or the defaults.
+  const names = (): void => document.querySelectorAll<HTMLElement>('[data-model]').forEach((el) => { el.textContent = modelName(el.dataset.model === 'read' ? 'read' : 'fallback'); });
+  names(); void configReady.then(names);
   $('#appCheck').textContent = appCheckMode === 'debug' ? 'App Check: debug token.' : appCheckMode === 'recaptcha' ? 'App Check: reCAPTCHA Enterprise.' : 'App Check: no provider on this origin.';
   const d = await deviceStatus();
   paintEngine(d);

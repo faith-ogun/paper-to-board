@@ -16,16 +16,11 @@ import { toChain, type Netlist } from '../engine/net';
 import { READ_PROMPT, READ_JSON_SCHEMA, parseReading, fromModel } from './reading';
 import { NET_PROMPT, NET_KINDS, readNetlist } from './netreading';
 import { READ_CREATE_OPTIONS } from './device';
+import { modelName } from '../remoteconfig';
 
 /** Where an answer came from. */
 export type Where = 'on_device' | 'in_cloud';
 
-/** Falls back here when the device cannot read: small, quick (about 1.4 s) and a fraction of a cent. */
-export const CLOUD_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-/** Used when the on-device model says a drawing is beyond it, or the person asks: the bigger model, with
-    the picture at full size, which is what the on-device model cannot see. Answers in about 2 s on the
-    Agent Platform backend (21 Nov 2026); on the Developer API without billing it never answered. */
-export const CLOUD_READ_MODEL = 'gemini-3.8-flash';
 /** A read that takes longer than this has failed; the SDK default is three minutes. */
 const REQUEST_OPTIONS = { timeout: 45_000 };
 
@@ -84,13 +79,20 @@ const netSchema = Schema.object({
 
 let hybrid: GenerativeModel | null = null;
 let cloudOnly: GenerativeModel | null = null;
+/** The cloud model each one was built with, from Remote Config (modelnames.ts has the defaults): the
+    small, quick fallback for the hybrid call, and the bigger model that sees the picture at full size
+    and reads the whole circuit. */
+let hybridCloud = '';
+let readCloud = '';
 
 /** Built lazily, on the person's first action: the SDK asks for that. */
 function hybridModel(): GenerativeModel {
-  hybrid ??= getGenerativeModel(ai, {
+  if (hybrid) return hybrid;
+  hybridCloud = modelName('fallback');
+  hybrid = getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_ON_DEVICE,
     inCloudParams: {
-      model: CLOUD_FALLBACK_MODEL,
+      model: hybridCloud,
       generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema },
     },
     onDeviceParams: {
@@ -102,10 +104,12 @@ function hybridModel(): GenerativeModel {
 }
 
 function cloudModel(): GenerativeModel {
-  cloudOnly ??= getGenerativeModel(ai, {
+  if (cloudOnly) return cloudOnly;
+  readCloud = modelName('read');
+  cloudOnly = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {
-      model: CLOUD_READ_MODEL,
+      model: readCloud,
       // Low thinking: the same netlists as the default on five test drawings, at a median of about
       // 6 s against 10 (measured 24 Nov 2026).
       generationConfig: { responseMimeType: 'application/json', responseSchema: netSchema, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
@@ -135,7 +139,7 @@ export async function readDrawing(image: Blob, where: 'auto' | 'cloud' = 'auto')
   const raw = result.response.text();
   const source: Where = result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on_device' : 'in_cloud';
   if (import.meta.env.DEV) console.debug('[reader]', source, where, Math.round(ms) + ' ms', raw);
-  const model2 = source === 'on_device' ? 'Gemini Nano' : where === 'cloud' ? CLOUD_READ_MODEL : CLOUD_FALLBACK_MODEL;
+  const model2 = source === 'on_device' ? 'Gemini Nano' : where === 'cloud' ? readCloud : hybridCloud;
   if (where === 'cloud') {
     // The cloud reads the whole circuit. One plain loop goes back to the original board and steps.
     const net = readNetlist(raw), chain = toChain(net);

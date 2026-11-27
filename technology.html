@@ -27,6 +27,7 @@
     <ul class="stack" aria-label="What it is built with">
       <li><span class="dot code"></span>Firebase AI Logic, hybrid</li>
       <li><span class="dot code"></span>Firebase App Check</li>
+      <li><span class="dot code"></span>Firebase Remote Config</li>
       <li><span class="dot code"></span>Firebase Hosting</li>
       <li><span class="dot dev"></span>Gemini Nano in Chrome</li>
       <li><span class="dot dev"></span>Apple Foundation Models</li>
@@ -73,7 +74,7 @@
           <li><b>Place</b> each part on the breadboard</li>
           <li><b>Write</b> the steps and the parts list</li>
         </ol>
-        <p class="pipe-foot">TypeScript, 151 tests. The same drawing always gives the same board.</p>
+        <p class="pipe-foot">TypeScript, 155 tests. The same drawing always gives the same board.</p>
       </div>
       <div class="arch-arrow" aria-hidden="true"></div>
       <div class="arch-col centre">
@@ -92,7 +93,7 @@
   <section class="stats" aria-label="Numbers">
     <div class="stat"><span class="tile blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><b>3 to 4 s</b><span>a read on this computer, 21 Nov 2026</span></div></div>
     <div class="stat"><span class="tile teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg></span><div><b>21 of 21</b><span>photos of real paper read right in the cloud, median 2.9 s</span></div></div>
-    <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span><div><b>151 tests</b><span>on the code that decides</span></div></div>
+    <div class="stat"><span class="tile green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span><div><b>155 tests</b><span>on the code that decides</span></div></div>
     <div class="stat"><span class="tile amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 8.5a2.5 2.5 0 0 0-4.5 1.5v6M8 13h5M8 16h8"/></svg></span><div><b>About €0.0001</b><span>a cloud read; a read on the device is free</span></div></div>
   </section>
 
@@ -109,7 +110,7 @@
 model: '<span data-model="read">gemini-3.8-flash</span>',
 thinkingLevel: ThinkingLevel.LOW,
 responseSchema: netSchema</code></pre>
-      <p>For photos, finished sketches and chips, boards or branches.</p></div>
+      <p>For photos, finished sketches and chips, boards or branches. Both model names come from Remote Config, so a retired model can be swapped without a deploy.</p></div>
     <div class="card"><span class="tile ink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg></span><h3>The model reads, the code decides</h3>
 <pre class="snip ink"><code>const v = check(circuit);
 v.level  <i>// 'go' | 'warn' | 'stop'</i></code></pre>
