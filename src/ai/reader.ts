@@ -107,7 +107,7 @@ function cloudModel(): GenerativeModel {
     inCloudParams: {
       model: CLOUD_READ_MODEL,
       // Low thinking: the same netlists as the default on five test drawings, at a median of about
-      // 6 s against 10 (24 Nov 2026; vault/50_Results/Whole-circuit reads in the cloud.md).
+      // 6 s against 10 (measured 24 Nov 2026).
       generationConfig: { responseMimeType: 'application/json', responseSchema: netSchema, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
     },
   }, REQUEST_OPTIONS);

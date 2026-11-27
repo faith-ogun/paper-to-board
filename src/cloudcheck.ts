@@ -1,7 +1,7 @@
 /* When the cloud checks a sketch the device has read. The model on the computer reads the sketch after
    every pause; once the pen has rested, Gemini in the cloud reads the finished drawing and its reading
    wins where they differ, because on photos of real paper a model on the device misread values and never
-   said when a drawing was beyond it (26 Nov 2026, vault/50_Results/The twenty-drawing test, run 1.md).
+   said when a drawing was beyond it (the twenty-drawing test, 26 Nov 2026).
    When the device says the drawing is beyond it, the check goes as soon as the gap allows. At most one
    automatic cloud read per gap, so the cloud is never called in a loop. Plain logic with its clock and
    timer passed in, so it can be tested. */

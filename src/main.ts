@@ -417,8 +417,8 @@ async function onFile(file: File | undefined): Promise<void> {
   state.photo = blob;
   // A photo of paper goes to the cloud's whole-circuit read whenever there is a connection: on 21 real
   // photos it read every one right, while a model on the device misread values, missed a backwards LED
-  // and never said when a drawing was beyond it (26 Nov 2026, vault/50_Results/The twenty-drawing test,
-  // run 1.md). With no connection, the model on this computer reads it.
+  // and never said when a drawing was beyond it (the twenty-drawing test, 26 Nov 2026). With no
+  // connection, the model on this computer reads it.
   await readWith(blob, navigator.onLine ? 'cloud' : 'auto', { photo: true });
 }
 

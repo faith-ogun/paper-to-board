@@ -328,8 +328,8 @@ final class BoardModel: ObservableObject {
 
     /// A photo of paper goes to the cloud's whole-circuit read whenever there is a connection: on 21
     /// photos of real paper it read every one right, while the phone's model read 5 of the 12 one-loop
-    /// photos right, passed a backwards LED and never said when a drawing was beyond it (26 Nov 2026,
-    /// vault/50_Results/The twenty-drawing test, run 1.md). With no connection, or for the prepared
+    /// photos right, passed a backwards LED and never said when a drawing was beyond it (the
+    /// twenty-drawing test, 26 Nov 2026). With no connection, or for the prepared
     /// example drawings (clean, and there to show the phone's model at work), the phone reads first.
     func readPhoto(_ ui: UIImage, example: Bool = false) async {
         photo = ui; handoff = nil

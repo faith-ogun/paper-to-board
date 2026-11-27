@@ -131,7 +131,7 @@ final class HybridReader {
 
     /// The whole-circuit reader: Firebase AI Logic's own model API rather than Apple's session, because
     /// only this one takes a thinking level. Low thinking gives the same netlists as the default on our
-    /// test drawings in a fraction of the time (vault/50_Results/Whole-circuit reads in the cloud.md);
+    /// test drawings in a fraction of the time (measured 24 Nov 2026);
     /// at the default, one read of a photo in the simulator sat for 60 s before failing (26 Nov 2026).
     /// The answer is JSON in the web page's netlist shape, read by Net.swift's `readNetlist`.
     private lazy var wholeModel = ai.generativeModel(

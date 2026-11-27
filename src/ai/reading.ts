@@ -3,7 +3,7 @@
 
    The answer shape is deliberately tiny. On the device the model writes its answer one token at a
    time at a modest speed, so a compact shape with one-letter keys and no confidence field roughly
-   halves the time a read takes (measured 21 Nov 2026: see vault/50_Results). The prompt describes the shape
+   halves the time a read takes (measured 21 Nov 2026). The prompt describes the shape
    without a worked example on purpose: given an example such as a 390 ohm resistor and a red LED, the
    small model repeats it back for a drawing that has no parts at all (seen on 21 Nov). */
 import type { Circuit, Part } from '../engine/types';

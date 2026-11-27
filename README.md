@@ -1,5 +1,5 @@
 <!-- README open items (clear each line when done, delete the block when empty):
-- Video link: after filming on 28 November 2026
+- Video link: after filming on 29 November 2026
 -->
 <p align="center">
   <picture>
@@ -210,13 +210,14 @@ src/main.ts           state, rendering, the live canvas and the flows
 src/live.ts           the live loop: settle, serialise, coalesce
 src/sketch/model.ts   the sketch as data: strokes, labels, versions
 src/ui/sketch.ts      the canvas: pen, label, rubber, undo, export
-src/ai/reader.ts      one Firebase AI Logic call, device first
+src/firebase.ts       Firebase, App Check and getAI, the Firebase AI Logic service
+src/ai/reader.ts      the Firebase AI Logic reads: device first, and the whole circuit in the cloud
 src/ai/reading.ts     the prompt, the schema, the normaliser
 src/engine/           Ohm's law, E12, bands, placement, steps, share;
                       net, solve, analyse, wiring, netplace: any circuit
 tests/                151 tests over the engine, any circuit, the loop, the cloud check and the sketch
-prototype/            the single-file prototype the engine was ported from
 ios/                  the iPhone app: SwiftUI, Apple's model, the engine in Swift
+.claude/skills/       Firebase's agent skills, loaded by the coding agent that built it
 ```
 
 ## Stack
