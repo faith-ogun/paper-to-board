@@ -27,12 +27,14 @@ struct NetPart: Sendable {
     /// A capacitor's voltage rating, a regulator's output, a battery's voltage.
     var volts: Double? = nil
     var board: BoardKind? = nil
+    /// A resistor with no written value whose value the code chose (see Choose.swift).
+    var chosen = false
 }
 
 extension NetPart: Equatable {
     /// NaN (a value that could not be read) counts as equal to NaN, as JSON.stringify sees it on the web.
     static func == (a: NetPart, b: NetPart) -> Bool {
-        a.id == b.id && a.kind == b.kind && a.value == b.value && a.colour == b.colour && a.board == b.board
+        a.id == b.id && a.kind == b.kind && a.value == b.value && a.colour == b.colour && a.board == b.board && a.chosen == b.chosen
             && sameNumber(a.ohms, b.ohms) && sameNumber(a.farads, b.farads) && sameNumber(a.volts, b.volts)
     }
 }
@@ -492,4 +494,14 @@ func valueAndKind(_ value: String, _ kind: String) -> String {
     if lk.contains(lv) { return kind }
     if let last = lk.split(separator: " ").last, lv.contains(last) { return v }
     return v + " " + kind
+}
+
+/// The circuit with one two-legged part turned round (an LED, a diode, an electrolytic capacitor):
+/// its two legs swap wires. Used by the "Turn it round" button; the drawing itself is not changed.
+func turnRound(_ n: Netlist, _ id: String) -> Netlist {
+    guard let p = n.parts.first(where: { $0.id == id }), let pins = p.kind.info.pins, pins.count == 2 else { return n }
+    let a = id + "." + pins[0], b = id + "." + pins[1]
+    var out = n
+    out.nets = n.nets.map { net in net.map { $0 == a ? b : $0 == b ? a : $0 } }
+    return out
 }

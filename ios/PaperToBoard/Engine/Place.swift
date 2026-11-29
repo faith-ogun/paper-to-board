@@ -42,7 +42,7 @@ func stepText(_ it: PlanItem, _ c: Circuit) -> String {
         return "Take a **red** jumper wire. Put one end in the **+ rail** (the row beside the red line) above column \(col), and the other end in hole \(hole("a\(col)"))."
     case .wire(.minus, let col):
         return "Take a **black** jumper wire. Put one end in hole \(hole("a\(col)")) and the other in the **− rail** (the row beside the blue line) above column \(col)."
-    case .part(.resistor(let o), let row, let c1, let c2):
+    case .part(.resistor(let o, _), let row, let c1, let c2):
         return "Put the **\(fmtOhms(o)) resistor** (bands: \(bandWords(o))) in holes \(hole(row + String(c1))) and \(hole(row + String(c2))). A resistor works either way round."
     case .part(.led(let colour, let forward), let row, let c1, let c2):
         let a = forward ? c1 : c2
@@ -64,7 +64,7 @@ func partsList(_ c: Circuit) -> [String] {
     for p in c.chain {
         let key: String, name: String
         switch p {
-        case .resistor(let o): key = "r\(o)"; name = fmtOhms(o) + " resistor (" + bandWords(o) + ")"
+        case .resistor(let o, _): key = "r\(o)"; name = fmtOhms(o) + " resistor (" + bandWords(o) + ")"
         case .led(let col, _): key = "l\(col.rawValue)"; name = capitalised(col.rawValue) + " LED"
         case .button: key = "b"; name = "Push button (two legs)"
         }

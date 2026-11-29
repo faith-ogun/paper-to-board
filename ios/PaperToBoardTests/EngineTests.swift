@@ -38,7 +38,8 @@ private func current(_ c: Circuit) -> String { check(c).nums.first { $0.0 == "Cu
 @Suite("The other things the check catches") struct OtherChecks {
     @Test func waiting() { #expect(check(cir(9)).level == .wait) }
     @Test func shortCircuit() { let v = check(cir(9, .button)); #expect(v.level == .stop); #expect(v.title.contains("short")) }
-    @Test func noValue() { #expect(check(cir(9, R(.nan), L())).title.contains("no value")) }
+    /// A resistor with no value: asks for it, never stops (the screen chooses one beside an LED first, see ChooseTests.swift).
+    @Test func noValue() { let v = check(cir(9, R(.nan), L())); #expect(v.level == .wait); #expect(v.title.contains("value")) }
     @Test func noVoltage() { #expect(check(cir(0, R(390), L())).title == "No supply voltage") }
     @Test func veryDim() { let v = check(cir(9, R(10000), L())); #expect(v.level == .warn); #expect(v.title == "Very dim"); #expect(v.fix?.label == "Change it to 390 Ω") }
     @Test func notEnoughVoltage() { let v = check(cir(3, R(100), L(.blue))); #expect(v.level == .warn); #expect(v.title.contains("Not enough voltage")) }

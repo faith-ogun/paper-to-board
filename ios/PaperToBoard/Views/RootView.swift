@@ -21,13 +21,14 @@ struct RootView: View {
                         ReadCard(model: model).id("read")
                         // Any circuit beyond one plain loop has its own check, board and steps.
                         if let net = model.net, let v = model.netVerdict, let plan = model.netPlan {
-                            NetVerdictCard(v: v).id("check")
+                            NetVerdictCard(v: v, live: model.liveLabel(v.level)) { model.flip($0) }.id("check")
                             NetBuildCard(model: model, net: net, plan: plan, level: v.level).id("board")
-                            PartsCard(rows: netPartsList(net))
+                            // A new identity after the bin, so the parts ticks start again.
+                            PartsCard(rows: netPartsList(net)).id(model.fresh)
                         } else {
                             VerdictCard(model: model).id("check")
                             BuildCard(model: model).id("board")
-                            PartsCard(rows: partsList(model.circuit))
+                            PartsCard(rows: partsList(model.circuit)).id(model.fresh)
                         }
                         Button { showHow = true } label: {
                             Label("How the work is split between this iPhone and the cloud", systemImage: "cpu")
@@ -312,11 +313,13 @@ struct ReadCard: View {
 
     @ViewBuilder private func partChip(_ p: Part) -> some View {
         switch p {
-        case .resistor(let o):
+        case .resistor(let o, let chosen):
             HStack(spacing: 6) {
                 HStack(spacing: 2) { ForEach(Array((bands(o) ?? []).enumerated()), id: \.offset) { _, b in Rectangle().fill(Color(hex: bandHex[b] ?? 0)).frame(width: 3) } }
                     .padding(.horizontal, 4).frame(height: 10).background(Capsule().fill(Color(hex: 0xE7D3A6)))
                 Text(fmtOhms(o)).font(.subheadline.weight(.bold))
+                // No value was written, so the code chose this one.
+                if chosen { ChosenTag() }
             }
             .padding(.horizontal, 11).padding(.vertical, 6).background(Capsule().fill(.white)).overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
         case .led(let c, let f):
@@ -329,6 +332,29 @@ struct ReadCard: View {
         case .button:
             chipText("Push button", dark: false)
         }
+    }
+}
+
+/// The small tag on a resistor whose value the code chose because none was written.
+struct ChosenTag: View {
+    var body: some View {
+        Text("chosen").font(.caption2.weight(.bold)).foregroundStyle(Ink.amberInk)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Capsule().fill(Ink.amberSoft))
+    }
+}
+
+/// Under the verdict while you draw: this is the live read, and the cloud gives the final verdict.
+struct LiveNote: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle().fill(Ink.biro).frame(width: 8, height: 8).padding(.top, 5)
+            Text(text).font(.footnote.weight(.bold)).foregroundStyle(Ink.biro).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Ink.biroSoft))
     }
 }
 
@@ -357,13 +383,14 @@ struct VerdictCard: View {
     }
     var body: some View {
         let v = model.verdict
-        let waitingOnPaper = v.level == .wait && model.mode == .draw
+        let waitingOnPaper = v.level == .wait && model.mode == .draw && model.circuit.chain.isEmpty
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(n: 3, title: "Safety check")
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(v.shownWord).font(.system(size: 36, weight: .black)).foregroundStyle(colours.word)
                 Text(waitingOnPaper ? "Waiting for your drawing" : v.title).font(.headline.weight(.black))
             }
+            if let live = model.liveLabel(v.level) { LiveNote(text: live) }
             Text(waitingOnPaper ? "Draw the battery (two plates, the longer one is +), then the parts along the loop: a zigzag for a resistor, a triangle with a bar for an LED. Write values beside them with the Label tool." : v.detail)
                 .font(.subheadline)
             ForEach(v.notes, id: \.self) { Text($0).font(.subheadline) }

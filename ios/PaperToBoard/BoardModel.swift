@@ -23,6 +23,8 @@ struct SourceInfo {
     var escalated = false
     /// A saved cloud answer loaded for testing (Debug builds only), not a read made just now.
     var saved = false
+    /// A read of the sketch on the paper (the live loop, the cloud check or the cloud button), not of a photo.
+    var live = false
 }
 
 struct Tally { var device = 0; var cloud = 0; var last: Double = 0 }
@@ -53,6 +55,9 @@ final class BoardModel: ObservableObject {
     @Published private(set) var deviceState = HybridReader.deviceState()
     @Published private(set) var photo: UIImage? = nil
     @Published private(set) var handoff: String? = nil
+    /// Goes up each time the bin starts the page again, so views with their own state (the parts
+    /// ticks) start again too.
+    @Published private(set) var fresh = 0
 
     var canvasSize: CGSize = .zero
     private var actions: [Bool] = []   // true for a label, false for a stroke, in the order made
@@ -79,6 +84,8 @@ final class BoardModel: ObservableObject {
     // MARK: the circuit
 
     private func setCircuit(_ c: Circuit, source s: SourceInfo?, keepStep: Bool = false) {
+        var c = c
+        chooseLoopValue(&c)
         net = nil; netVerdict = nil; netPlan = nil; netStepTexts = []; selectedPart = nil
         circuit = c; verdict = check(c); plan = place(c)
         if !keepStep { step = 0 }
@@ -88,6 +95,8 @@ final class BoardModel: ObservableObject {
 
     /// Any circuit: the netlist path.
     private func setNet(_ n: Netlist, source s: SourceInfo?, keepStep: Bool = false) {
+        var n = n
+        chooseNetValues(&n)
         let v = analyse(n), p = placeNet(n)
         net = n; netVerdict = v; netPlan = p; netStepTexts = netPlanSteps(n, p); selectedPart = nil
         if !keepStep { step = 0 }
@@ -108,7 +117,7 @@ final class BoardModel: ObservableObject {
         guard var n = net, n.parts.indices.contains(i), n.parts[i].kind == .resistor else { return }
         let v = parseOhms(text)
         guard v > 0, !(abs(v - (n.parts[i].ohms ?? 0)) < 1e-9) else { return }
-        n.parts[i].ohms = v; n.parts[i].value = shortOhms(v)
+        n.parts[i].ohms = v; n.parts[i].value = shortOhms(v); n.parts[i].chosen = false
         netEdited(n)
     }
 
@@ -131,6 +140,20 @@ final class BoardModel: ObservableObject {
         n.nets = n.nets.map { $0.filter { !$0.hasPrefix(id + ".") } }.filter { !$0.isEmpty }
         selectedPart = nil
         netEdited(n, keepSelection: false)
+    }
+
+    /// "Turn it round" on the whole-circuit check: the part's two legs swap wires and the check runs again.
+    func flip(_ id: String) {
+        guard let n = net else { return }
+        netEdited(turnRound(n, id), keepSelection: false)
+    }
+
+    /// While you draw, a verdict comes from the live read on this iPhone; when the pen rests, Gemini in
+    /// the cloud checks the finished drawing and its verdict is the final one. Say so, so a change from
+    /// the live verdict to the final one reads as the plan it is. Nil when there is nothing to say.
+    func liveLabel(_ level: Level) -> String? {
+        let live = mode == .draw && source?.source == .device && source?.live == true && NetworkWatch.shared.online && level != .wait
+        return live ? "Live read on this iPhone while you draw. When you stop, Gemini in the cloud checks the finished drawing and gives the final verdict." : nil
     }
 
     func applyFix() {
@@ -167,7 +190,15 @@ final class BoardModel: ObservableObject {
         changed()
     }
 
+    /// The bin: start again from scratch. The paper, the reading, the check, the board (and its Finished
+    /// board toggle), the steps, the parts ticks, the read counts and any cloud check waiting to run all go
+    /// back to how the app first opens. A read still on its way is dropped when it arrives (apply).
     func clear() {
+        checkTask?.cancel(); debounce?.cancel()
+        showAll = false
+        tally = Tally()
+        handoff = nil
+        fresh += 1
         drawing = PKDrawing(); labels = []; actions = []; strokeCount = 0; drawingRevision += 1
         changed()
     }
@@ -196,7 +227,8 @@ final class BoardModel: ObservableObject {
     }
 
     private func readSketchIfNeeded() async {
-        guard autoRead, !reading, version != taken, !blank, let image = exportSketch() else { return }
+        // On ruled paper when there is no on-device model, since the read then goes to the cloud (exportSketch says why).
+        guard autoRead, !reading, version != taken, !blank, let image = exportSketch(ruled: !deviceState.isReady) else { return }
         let v = version; taken = v
         reading = true; strip = "Reading your sketch on this iPhone"
         do {
@@ -231,7 +263,7 @@ final class BoardModel: ObservableObject {
     }
 
     private func cloudCheck(version v: Int) async {
-        guard mode == .draw, v == version, !reading, !blank, NetworkWatch.shared.online, let image = exportSketch() else { return }
+        guard mode == .draw, v == version, !reading, !blank, NetworkWatch.shared.online, let image = exportSketch(ruled: true) else { return }
         checkedAt = .now
         reading = true; strip = "Gemini in the cloud is checking the finished drawing"
         do {
@@ -247,7 +279,7 @@ final class BoardModel: ObservableObject {
 
     func readInCloud() async {
         let image: CGImage?
-        if mode == .draw { image = blank ? nil : exportSketch() } else { image = photo.flatMap { Self.normalised($0) } }
+        if mode == .draw { image = blank ? nil : exportSketch(ruled: true) } else { image = photo.flatMap { Self.normalised($0) } }
         guard let image, !reading else { return }
         let v = version
         checkTask?.cancel(); checkedAt = .now
@@ -266,12 +298,16 @@ final class BoardModel: ObservableObject {
     }
 
     private func apply(_ r: ReadOutcome, version v: Int, live: Bool, checking: Bool = false) {
+        // The paper was cleared while this read was on its way: it belongs to a drawing that is gone.
+        if live && blank { idleStrip(); return }
         if r.source == .device { tally.device += 1 } else { tally.cloud += 1 }
         tally.last = r.seconds
         let place = (r.source == .device ? "on this iPhone" : "in the cloud") + " in " + num(r.seconds, 1) + " s"
         if live && v != version { strip = "Read \(place), but you kept drawing. Reading again."; return }
+        var r = r
+        if r.net != nil { chooseNetValues(&r.net!) } // the same value the screen chose, so a blank read twice compares equal
         let changed = r.net.map { $0 != net } ?? (net != nil || !sameCircuit(r.circuit, circuit))
-        let info = SourceInfo(source: r.source, model: r.model, seconds: r.seconds, escalated: r.escalated)
+        let info = SourceInfo(source: r.source, model: r.model, seconds: r.seconds, escalated: r.escalated, live: live)
         if changed { if let n = r.net { setNet(n, source: info) } else { setCircuit(r.circuit, source: info) } } else { source = info }
         var t: String
         if let n = r.net { t = changed ? "The whole circuit, read \(place): \(n.parts.count) parts." : "Read \(place): the same circuit." }
@@ -419,8 +455,12 @@ final class BoardModel: ObservableObject {
     static let labelPointSize: CGFloat = 24
     static func labelFont(_ size: CGFloat) -> UIFont { UIFont(name: "Noteworthy-Bold", size: size) ?? .boldSystemFont(ofSize: size) }
 
-    /// The ink on plain white, 1000 px wide, as the web app exports it.
-    func exportSketch() -> CGImage? {
+    /// The picture the model reads, 1000 px wide, as the web app exports it: the ink on plain white, or on
+    /// ruled paper. The cloud gets ruled paper: on Faith's sketch of two LEDs in series (29 Nov 2026),
+    /// Gemini 3.8 Flash read the LEDs' direction right 24 times in 24 on ruled paper, in 2 to 3 s, but only
+    /// about half the time on plain white, and slowly. The rules are the web's, on its 1000 by 640 sheet:
+    /// pale blue lines 2 thick every 50 from 48, and a red margin at 62. Apple's model keeps plain white.
+    func exportSketch(ruled: Bool = false) -> CGImage? {
         guard canvasSize.width > 0, canvasSize.height > 0 else { return nil }
         let scale = 1000 / canvasSize.width
         let size = CGSize(width: 1000, height: (canvasSize.height * scale).rounded())
@@ -430,7 +470,18 @@ final class BoardModel: ObservableObject {
         }
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
         let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            (ruled ? Self.sheetUI : UIColor.white).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            if ruled {
+                let g = ctx.cgContext, k = size.width / 1000
+                g.setLineWidth(2 * k)
+                g.setStrokeColor(Self.ruleUI.cgColor)
+                var y: CGFloat = 48
+                while y < size.height / k { g.move(to: CGPoint(x: 0, y: y * k)); g.addLine(to: CGPoint(x: size.width, y: y * k)); y += 50 }
+                g.strokePath()
+                g.setStrokeColor(Self.marginUI.cgColor)
+                g.move(to: CGPoint(x: 62 * k, y: 0)); g.addLine(to: CGPoint(x: 62 * k, y: size.height))
+                g.strokePath()
+            }
             ink.draw(in: CGRect(origin: .zero, size: size))
             let attrs: [NSAttributedString.Key: Any] = [.font: Self.labelFont(Self.labelPointSize * scale), .foregroundColor: Ink.biroUI]
             for l in labels {
@@ -440,6 +491,10 @@ final class BoardModel: ObservableObject {
         }
         return image.cgImage
     }
+
+    private static let sheetUI = UIColor(red: 0xFA / 255, green: 0xFA / 255, blue: 0xF6 / 255, alpha: 1)
+    private static let ruleUI = UIColor(red: 0xCF / 255, green: 0xD8 / 255, blue: 0xF0 / 255, alpha: 1)
+    private static let marginUI = UIColor(red: 0xEC / 255, green: 0xAA / 255, blue: 0xA5 / 255, alpha: 1)
 
     /// A photo the right way up, on white, at most 1024 px on its long side.
     static func normalised(_ ui: UIImage, max side: CGFloat = 1024) -> CGImage? {

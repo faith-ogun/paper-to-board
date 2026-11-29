@@ -23,6 +23,12 @@ struct Verdict {
 }
 
 func check(_ c: Circuit) -> Verdict {
+    var v = verdict(c)
+    if let note = chosenLoopNote(c) { v.notes.insert(note, at: 0) }
+    return v
+}
+
+private func verdict(_ c: Circuit) -> Verdict {
     let V = c.volts, ch = c.chain
     let leds = ch.filter(\.isLed)
     let res = ch.filter(\.isResistor)
@@ -32,9 +38,12 @@ func check(_ c: Circuit) -> Verdict {
         return Verdict(level: .wait, word: "WAITING", title: "Add the parts from your drawing",
                        detail: "Add them in the order the current meets them, starting from the + side of the battery.")
     }
-    if !(V > 0) { return Verdict(level: .stop, title: "No supply voltage", detail: "Tap the battery above and type its voltage so the check can run.") }
+    if !(V > 0) { return Verdict(level: .stop, title: "No supply voltage", detail: "Write the voltage beside the battery so the check can run.") }
+    // No value written, and nothing fixes the right size (no LED in the loop, or two blank resistors):
+    // ask for it. Never guess a number, and never stop for it.
     if res.contains(where: { !($0.ohms > 0) }) {
-        return Verdict(level: .stop, title: "A resistor has no value I can read", detail: "Tap that resistor above and type its value, for example 390 or 4k7.")
+        return Verdict(level: .wait, word: "WAITING", title: "Write the resistor's value",
+                       detail: "No value is written beside the resistor, so the check cannot work out the current. Write it beside the zigzag, for example 390 or 4k7.")
     }
     if leds.isEmpty && res.isEmpty {
         return Verdict(level: .stop, title: "Pressing the button would short the battery",
@@ -79,7 +88,7 @@ func check(_ c: Circuit) -> Verdict {
     let maths = ["(" + fmtV(V) + " − " + fmtV(vf) + ") ÷ " + fmtOhms(R) + " = " + num(mA, 1) + " mA"]
     let need = (V - vf) / targetAmps, pick = nextE12(need)
     let swap: Fix? = res.count == 1 ? Fix(label: "Change it to " + fmtOhms(pick)) { c2 in
-        if let k = c2.chain.firstIndex(where: \.isResistor) { c2.chain[k] = .resistor(ohms: pick) }
+        if let k = c2.chain.firstIndex(where: \.isResistor) { c2.chain[k] = .resistor(ohms: pick, chosen: c2.chain[k].chosen) }
     } : nil
     let hot = res.first { I * I * $0.ohms > kitWatts }
     let notes = btn ? ["The LED lights only while the button is pressed."] : []

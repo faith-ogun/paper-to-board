@@ -54,7 +54,7 @@ struct NetChip: View {
     private var text: String {
         let p = part
         switch p.kind {
-        case .resistor: return p.id + " " + (isSet(p.ohms) ? fmtOhms(p.ohms!) : "?")
+        case .resistor: return p.id + " " + (isSet(p.ohms) ? fmtOhms(p.ohms!) + (p.chosen ? " (chosen)" : "") : "?")
         case .led: return p.id + " " + capitalised((p.colour ?? .red).rawValue) + " LED"
         case .board: return partName(p)
         case .battery: return "+ " + fmtV(p.volts ?? 9)
@@ -150,15 +150,21 @@ private func levelColours(_ l: Level) -> (fill: Color, stroke: Color, word: Colo
 
 struct NetVerdictCard: View {
     let v: NetVerdict
+    /// The live-read note (BoardModel.liveLabel), or nil.
+    var live: String? = nil
+    /// Turns a part round by its id: "Turn it round" on a backwards LED, diode or electrolytic capacitor.
+    var flip: (String) -> Void = { _ in }
 
     var body: some View {
         let c = levelColours(v.level)
+        let flips = v.findings.filter { $0.level == .stop }.compactMap(\.flip)
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(n: 3, title: "Safety check")
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(v.word).font(.system(size: 36, weight: .black)).foregroundStyle(c.word)
                 Text(v.title).font(.headline.weight(.black)).fixedSize(horizontal: false, vertical: true)
             }
+            if let live { LiveNote(text: live) }
             if !v.detail.isEmpty { Text(v.detail).font(.subheadline) }
             if !v.listed.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -184,6 +190,14 @@ struct NetVerdictCard: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading).padding(10)
                         .background(RoundedRectangle(cornerRadius: 10).fill(.white)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.line, lineWidth: 1.5))
+                    }
+                }
+            }
+            if !flips.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(flips, id: \.self) { id in
+                        Button(flips.count > 1 ? "Turn " + id + " round" : "Turn it round") { flip(id) }
+                            .buttonStyle(.borderedProminent).font(.subheadline.weight(.bold))
                     }
                 }
             }

@@ -4,7 +4,11 @@
    joined). Whatever it cannot judge from a drawing, it says so. The model never takes part in this. */
 import Foundation
 
-struct Finding: Sendable { let level: Level; let title: String; let detail: String; let parts: [String] }
+struct Finding: Sendable {
+    let level: Level; let title: String; let detail: String; let parts: [String]
+    /// A part drawn the wrong way round: the screen offers to turn it round.
+    var flip: String? = nil
+}
 
 struct NetVerdict {
     var level: Level
@@ -127,8 +131,21 @@ func analyse(_ n: Netlist) -> NetVerdict {
             else if I < 0.001 { add(.warn, partName(d) + " will be very dim (" + mA(I) + ")", "Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.", d.id) }
         } else if s.volts[k] - s.volts[a] > 0.5 {
             add(.stop, partName(d) + " is the wrong way round", "An LED only lets current through one way, so it will not light. Its long leg (the flat side of the triangle) should face the + side.", d.id)
+            f[f.count - 1].flip = d.id
         } else if s.fixed.count > 1 {
             add(.warn, partName(d) + " will not light", "There is not enough voltage across it: it needs about " + fmtV(vf) + ".", d.id)
+        }
+    }
+    /* A plain diode pointing against the current. Across a coil (a flyback diode) that is its job,
+       and the coil still draws current; but if nothing at all can flow, it blocks the circuit. */
+    let drawn = s.sourceAmps.reduce(0.0) { $0 + abs($1.amps) }
+    for d in n.parts where d.kind == .diode {
+        let a = net(d, "A"), k = net(d, "K")
+        if a < 0 || k < 0 || s.on.contains(d.id) || s.uncertain.contains(a) || s.uncertain.contains(k) { continue }
+        guard s.volts.indices.contains(a), s.volts.indices.contains(k) else { continue }
+        if s.volts[k] - s.volts[a] > 0.5 && drawn < 1e-4 {
+            add(.stop, partName(d) + " is the wrong way round", "A diode only lets current through one way, and this one points against it, so no current flows and nothing in the circuit works. Its triangle should point away from the + side. If you meant an LED, draw its two small arrows, or write LED beside it.", d.id)
+            f[f.count - 1].flip = d.id
         }
     }
     /* Two LEDs side by side sharing one resistor: the brighter one takes the current. */
@@ -143,7 +160,8 @@ func analyse(_ n: Netlist) -> NetVerdict {
 
     /* Resistors */
     for r in n.parts where r.kind == .resistor {
-        if !((r.ohms ?? 0) > 0) { add(.warn, partName(r) + ": no value I can read", "Type its value (for example 390 or 4k7) so the check can work out the currents.", r.id); continue }
+        if !((r.ohms ?? 0) > 0) { add(.warn, partName(r) + " has no value written", "Write its value beside it (for example 390 or 4k7), or tap it above and type it, so the check can work out the currents.", r.id); continue }
+        if r.chosen { notes.append(chosenNetNote(n, r)) }
         let P = s.watts[r.id] ?? 0
         if s.known.contains(r.id) && P > kitWatts { add(.stop, partName(r) + " would get hot", "It would turn " + num(P) + " W into heat, more than the 0.25 W a kit resistor can take.", r.id) }
     }
@@ -156,6 +174,7 @@ func analyse(_ n: Netlist) -> NetVerdict {
         let across = s.volts[a] - s.volts[b]
         if c.kind == .ecap && certain && across < -0.5 {
             add(.stop, partName(c) + " is the wrong way round", "An electrolytic capacitor must have its + leg on the higher voltage. Backwards, it can swell or burst. The stripe on its side marks the − leg.", c.id)
+            f[f.count - 1].flip = c.id
         }
         let peak = certain ? abs(across) : ([n.volts] + bats.map { $0.volts ?? 0 }).max()!
         if let rated = c.volts, rated != 0, !rated.isNaN, peak > rated {

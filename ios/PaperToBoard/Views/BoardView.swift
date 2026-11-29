@@ -106,7 +106,7 @@ struct BoardView: View {
         case .part(let part, let row, let c1, let c2):
             let yy = y(row), x1 = colX(c1), x2 = colX(c2), xm = (x1 + x2) / 2
             switch part {
-            case .resistor(let ohms):
+            case .resistor(let ohms, _):
                 line(&ctx, CGPoint(x: x1, y: yy), CGPoint(x: x2, y: yy), Color(hex: 0xA7A7A7), 2.2)
                 let body = Path(roundedRect: CGRect(x: xm - 22, y: yy - 7, width: 44, height: 14), cornerRadius: 7)
                 ctx.fill(body, with: .color(Color(hex: 0xE7D3A6)))
