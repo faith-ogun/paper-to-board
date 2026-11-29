@@ -9,6 +9,7 @@ import { stepHTML, speakable, describe, explainText, partsList } from './engine/
 import { encode, decode, encodeNet, decodeNet } from './engine/share';
 import { KINDS, partName, turnRound, type Netlist, type NetPart } from './engine/net';
 import { analyse, type NetVerdict } from './engine/analyse';
+import { fixAll, canFix, type Fixed } from './engine/fix';
 import { netPartsList, describeNet, explainNetText, wires, wireText } from './engine/wiring';
 import { placeNet, netPlanSteps, type NetPlan } from './engine/netplace';
 import { netBoardSVG } from './ui/netboard';
@@ -36,7 +37,9 @@ const otToken = import.meta.env.VITE_ORIGIN_TRIAL_TOKEN;
 if (otToken) { const m = document.createElement('meta'); m.httpEquiv = 'origin-trial'; m.content = otToken; document.head.appendChild(m); }
 
 /* ───────── state ───────── */
-interface SourceInfo { kind: 'example' | 'device' | 'cloud' | 'link' | 'typed' | 'blank'; ms?: number; model?: string; match?: boolean; edited?: boolean; live?: boolean }
+interface SourceInfo { kind: 'example' | 'device' | 'cloud' | 'link' | 'typed' | 'blank'; ms?: number; model?: string; match?: boolean; edited?: boolean; live?: boolean; /** Fix it for me changed the reading. */ fixed?: boolean }
+/** Fix it for me: the reading as it was, and what plain code changed. */
+interface FixState { orig: Netlist; src: SourceInfo; res: Fixed; left: string }
 type Mode = 'draw' | 'photo';
 interface State {
   c: Circuit; src: SourceInfo; step: number; sel: number; showAll: boolean; speak: boolean;
@@ -44,13 +47,14 @@ interface State {
   mode: Mode; tally: Tally;
   /** Any circuit beyond one plain loop, with its check and steps; null on the one-loop path. */
   net: Netlist | null; nv: NetVerdict | null; nsteps: string[]; nplan: NetPlan | null; nex: NetExample | null;
+  fix: FixState | null;
 }
 const EMPTY = (): Circuit => ({ volts: 9, chain: [] });
 const state: State = {
   c: EMPTY(), src: { kind: 'blank' }, step: 0, sel: -1, showAll: false, speak: false,
   ex: null, plan: place(EMPTY()), verdict: check(EMPTY()), photo: null, device: 'no-api', deviceText: false,
   mode: 'draw', tally: emptyTally(),
-  net: null, nv: null, nsteps: [], nplan: null, nex: null,
+  net: null, nv: null, nsteps: [], nplan: null, nex: null, fix: null,
 };
 
 /* ───────── the on-device model: is it there? ───────── */
@@ -94,6 +98,7 @@ async function detectEngine(): Promise<void> {
 
 /* ───────── rendering ───────── */
 function setCircuit(c: Circuit, src: SourceInfo, keepStep = false): void {
+  if (!src.fixed) dropFix();
   state.net = null; state.nv = null;
   chooseLoopValue(c);
   state.c = c; state.src = src; state.sel = -1;
@@ -105,6 +110,7 @@ function edited(c: Circuit): void { setCircuit(c, { ...state.src, edited: true }
 
 /** Any circuit: the netlist path. */
 function setNet(n: Netlist, src: SourceInfo, keepStep = false): void {
+  if (!src.fixed) dropFix();
   chooseNetValues(n);
   state.net = n; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
@@ -144,6 +150,7 @@ function renderSource(): void {
   }
   if (s.edited) h += ' · edited by you';
   if (s.kind === 'example') h += ' <button class="btn small" id="readReal" type="button">Read it with the model</button>';
+  if (s.fixed && s.kind !== 'blank') h += ' · fixed by code';
   el.innerHTML = h;
   q('#readReal')?.addEventListener('click', () => { if (state.nex) void readNetExampleForReal(state.nex); else void readExampleForReal(state.ex); });
 }
@@ -319,11 +326,76 @@ function renderNetVerdict(v: NetVerdict): void {
   if (v.nums.length) h += '<div class="nums">' + v.nums.map((x) => '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>').join('') + '</div>';
   const flips = v.findings.filter((x) => x.level === 'stop' && x.flip).map((x) => x.flip!);
   if (flips.length) h += '<div class="v-fix">' + flips.map((id) => '<button class="btn primary" data-flip="' + esc(id) + '" type="button">' + esc(flips.length > 1 ? 'Turn ' + id + ' round' : 'Turn it round') + '</button>').join(' ') + '</div>';
+  if (!state.fix && canFix(v)) h += '<div class="v-fixall"><button class="btn fixall" id="fixAllBtn" type="button">' + WRENCH + 'Fix it for me</button><span>Plain code makes the changes above and draws the fixed circuit beside yours. Your drawing stays as it is.</span></div>';
   v.notes.forEach((x) => { h += '<p class="v-detail">' + esc(x) + '</p>'; });
   if (v.cannot.length) h += '<div class="v-cannot"><b>What I cannot check from a drawing</b>' + v.cannot.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>';
   if (v.level !== 'wait') h += '<p class="v-who"><span class="dot code"></span>Checked by plain code: a circuit solver for the currents, and rules for the rest. The AI only reads the drawing; it never decides whether a circuit is safe.</p>';
   el.innerHTML = h;
   el.querySelectorAll<HTMLButtonElement>('[data-flip]').forEach((b) => { b.onclick = () => { netEdited(turnRound(state.net!, b.dataset.flip!)); toast('Turned round. The check ran again.'); }; });
+  const fb = q<HTMLButtonElement>('#fixAllBtn');
+  if (fb) { fb.onclick = () => void fixNow(); void import('./ui/schematic'); }
+}
+
+/* ───────── Fix it for me ───────── */
+const WRENCH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-1.3 1.3a4 4 0 0 1-5-5zM14.7 6.3 13 4.6a4 4 0 0 0-5 5L3 14.7 9.3 21l5.1-5.1a4 4 0 0 0 5-5"/></svg>';
+const TICK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/** The person's own drawing, for the left of the comparison: the photo or drawing shown above, or the paper. */
+async function ownDrawing(): Promise<string> {
+  if (state.mode === 'draw' && !sketch.model.blank) return '<img alt="Your sketch" src="' + URL.createObjectURL(await sketch.toPng(1200, false)) + '">';
+  const s = $('#sheet').cloneNode(true) as HTMLElement;
+  s.querySelector('.scan')?.remove();
+  return s.innerHTML;
+}
+
+/** Applies every fix plain code can make, and shows the drawing beside the fixed circuit. */
+async function fixNow(): Promise<void> {
+  if (!state.net || state.fix) return;
+  const res = fixAll(state.net);
+  if (!res.changes.length) { toast('Nothing here that code can fix on its own.'); return; }
+  state.fix = { orig: state.net, src: state.src, res, left: await ownDrawing() };
+  document.body.dataset.fixed = '1';
+  state.showAll = false; $<HTMLInputElement>('#showAll').checked = false;
+  setNet(res.net, { ...state.src, fixed: true });
+  $('#fixCard').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+function dropFix(): void {
+  if (!state.fix) return;
+  state.fix = null;
+  delete document.body.dataset.fixed;
+  const card = $('#fixCard'); card.hidden = true; card.innerHTML = '';
+}
+function unfix(): void {
+  const f = state.fix;
+  if (!f) return;
+  dropFix();
+  setNet(f.orig, f.src);
+  $('#work').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+let fixDraw = 0;
+async function renderFixCard(): Promise<void> {
+  const f = state.fix, card = $('#fixCard');
+  if (!f || !state.net || !state.nv) { card.hidden = true; return; }
+  const v = state.nv, left = v.findings.filter((x) => x.level !== 'go');
+  const after = v.level === 'go' ? 'The check passes now, so the board below is ready to build.'
+    : v.level === 'warn' ? 'Nothing dangerous is left. The board below is ready; the safety check lists what is still worth checking.'
+      : 'One problem is left that code cannot fix safely, so the board stays locked until you change your drawing.';
+  card.hidden = false;
+  card.innerHTML = '<div class="card-head"><h2 class="sec"><span class="num fixnum">' + WRENCH + '</span>Fixed for you</h2><button class="btn small" id="unfix" type="button">Back to my drawing</button></div>'
+    + '<p class="fix-lede">Plain code made the changes the safety check asked for and drew the circuit again. ' + esc(after) + '</p>'
+    + '<div class="fix-cmp"><figure><figcaption>Your drawing</figcaption><div class="pic">' + (f.left || '<span class="small">Typed in by hand</span>') + '</div></figure>'
+    + '<figure class="fixed"><figcaption>Fixed, drawn by code</figcaption><div class="pic" id="fixDia"><span class="small">Drawing the fixed circuit</span></div></figure></div>'
+    + '<ul class="fix-list">' + f.res.changes.map((c) => '<li><span class="tick">' + TICK + '</span><b>' + esc(c.text) + '</b><span class="why">Fixes: ' + esc(c.why) + '</span></li>').join('') + '</ul>'
+    + (left.some((x) => !x.fix && x.level === 'stop') ? '<div class="fix-left"><b>Still yours to fix</b>' + left.filter((x) => x.level === 'stop').map((x) => '<span>' + esc(x.title) + '</span>').join('') + '</div>' : '');
+  $('#unfix').onclick = unfix;
+  const ticket = ++fixDraw;
+  try {
+    const { diagramSVG } = await import('./ui/schematic');
+    const svg = await diagramSVG(state.net, { added: f.res.added, changed: f.res.changed });
+    if (ticket === fixDraw && q('#fixDia')) $('#fixDia').innerHTML = svg;
+  } catch (e) {
+    if (ticket === fixDraw && q('#fixDia')) $('#fixDia').innerHTML = '<span class="small">The diagram could not be drawn here (' + esc(msgOf(e)) + '). The changes are listed below, and the board uses them.</span>';
+  }
 }
 function renderNetBoard(): void {
   const v = state.nv!, locked = v.level === 'stop' || v.level === 'wait';
@@ -351,6 +423,7 @@ function renderNet(): void {
   state.nv = analyse(n); state.nplan = placeNet(n); state.nsteps = netPlanSteps(n, state.nplan);
   $('#addrow').hidden = true;
   renderSource(); renderNetChips(); renderNetEditor(); renderNetVerdict(state.nv); renderNetBoard(); renderNetSteps();
+  if (state.fix) void renderFixCard();
   const rows = netPartsList(n), ul = $('#parts');
   ul.innerHTML = rows.map((r, i) => '<li><label><input type="checkbox" data-p="' + i + '"> <span>' + esc(r) + '</span></label></li>').join('');
   const sum = (): void => { const all = ul.querySelectorAll<HTMLInputElement>('input'), got = [...all].filter((x) => x.checked).length; $('#partsSum').textContent = got === all.length ? 'You have everything. Start at step 1.' : 'Tick what you have: ' + got + ' of ' + all.length + '.'; };

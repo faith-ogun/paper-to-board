@@ -12,7 +12,19 @@ export interface Finding {
   level: 'stop' | 'warn' | 'go'; title: string; detail: string; parts: string[];
   /** A part drawn the wrong way round: the page offers to turn it round. */
   flip?: string;
+  /** The change that puts this right, when plain code can make it safely (see fix.ts). */
+  fix?: NetFix;
 }
+
+/** One change to a netlist. `series` puts a new resistor between a pin and the wire it is on;
+    `add` puts a new part between existing wires (each [its own pin, a pin already in the circuit]);
+    `value` changes a resistor; `join` wires two pins together. */
+export type NetFix =
+  | { do: 'flip'; id: string }
+  | { do: 'series'; at: string; ohms: number }
+  | { do: 'add'; kind: 'resistor' | 'diode'; value: string; ohms?: number; pins: [string, string][]; across?: string }
+  | { do: 'value'; id: string; ohms: number }
+  | { do: 'join'; a: string; b: string };
 
 export interface NetVerdict {
   level: Level;
@@ -43,6 +55,24 @@ export function analyse(n: Netlist): NetVerdict {
   const boards = n.parts.filter((p) => p.kind === 'board');
   const bats = n.parts.filter((p) => p.kind === 'battery');
   const add = (level: Finding['level'], title: string, detail: string, ...parts: string[]): void => { f.push({ level, title, detail, parts }); };
+  const fixIt = (fix: NetFix): void => { f[f.length - 1].fix = fix; };
+  const gndRef = (b: NetPart): string => { const g = boardNets(b, 'gnd'); return g.length ? n.nets[g[0]].find((r) => partOf(r) === b.id) ?? n.nets[g[0]][0] : b.id + '.GND'; };
+  /** The one resistor wired in series with a two-legged part: it shares a wire with nothing else. */
+  const seriesR = (p: NetPart): NetPart | undefined => {
+    for (const pin of KINDS[p.kind].pins ?? []) {
+      const k = net(p, pin);
+      if (k < 0 || n.nets[k].length !== 2) continue;
+      const other = byId.get(partOf(n.nets[k].find((r) => partOf(r) !== p.id) ?? ''));
+      if (other && other.kind === 'resistor' && (other.ohms ?? 0) > 0) return other;
+    }
+    return undefined;
+  };
+  const resize = (d: NetPart, I: number): void => {
+    const r = seriesR(d);
+    if (!r) return;
+    const want = nextE12(Math.max(10, Math.abs(I) * r.ohms! / TARGET_AMPS));
+    if (want !== r.ohms) fixIt({ do: 'value', id: r.id, ohms: want });
+  };
   const boardPinOf = (b: NetPart, pin: string) => boardPin(b.board ?? 'other', pin);
   const boardNets = (b: NetPart, role: string): number[] => n.nets.flatMap((x, i) => (x.some((r) => partOf(r) === b.id && boardPinOf(b, pinOf(r)).role === role) ? [i] : []));
 
@@ -87,7 +117,7 @@ export function analyse(n: Netlist): NetVerdict {
     if (p.kind === 'opamp' && loose.every((x) => x === 'V+' || x === 'V-')) { notes.push('The op-amp\'s power pins are not drawn. Most diagrams leave them out, but on the board V+ and V− must be connected.'); continue; }
     if (p.kind === 'timer555') {
       if (loose.includes('1') || loose.includes('8')) add('stop', 'The 555 has no power', 'Pin 8 goes to + and pin 1 to −. Without both, the chip does nothing.', p.id);
-      if (loose.includes('4')) add('warn', 'The 555\'s pin 4 (reset) is not connected', 'Tie pin 4 to + or the chip may not run.', p.id);
+      if (loose.includes('4')) { add('warn', 'The 555\'s pin 4 (reset) is not connected', 'Tie pin 4 to + or the chip may not run.', p.id); if (!loose.includes('8')) fixIt({ do: 'join', a: p.id + '.4', b: p.id + '.8' }); }
       if (loose.includes('5')) notes.push('The 555\'s pin 5 is not connected. That is usual; some designs add a 10 nF capacitor from pin 5 to − for steadier timing.');
       continue;
     }
@@ -112,14 +142,16 @@ export function analyse(n: Netlist): NetVerdict {
     if (s.on.has(d.id)) {
       if (I > 0.03) {
         const direct = s.fixed.has(a) && s.fixed.has(k);
+        const pick = nextE12(Math.max(10, (s.volts[a] - s.volts[k] - vf) / TARGET_AMPS));
         add('stop', direct ? partName(d) + ' has no resistor' : 'Too much current through ' + partName(d) + ': ' + mA(I),
-          direct ? 'It sits straight across the supply. An LED cannot limit its own current, so it takes far more than the 20 mA it is made for and burns out. Put a resistor in series, about ' + fmtOhms(nextE12(Math.max(10, (s.volts[a] - s.volts[k] - vf) / TARGET_AMPS))) + '.'
+          direct ? 'It sits straight across the supply. An LED cannot limit its own current, so it takes far more than the 20 mA it is made for and burns out. Put a resistor in series, about ' + fmtOhms(pick) + '.'
             : 'LEDs are made for about 20 mA. At ' + mA(I) + ' it overheats and fails. A bigger resistor in series with it fixes this.', d.id);
-      } else if (I > 0.0205) add('warn', partName(d) + ' runs a little over 20 mA (' + mA(I) + ')', 'It will work, but runs hot and will not last as long. A slightly bigger resistor fixes it.', d.id);
-      else if (I < 0.001) add('warn', partName(d) + ' will be very dim (' + mA(I) + ')', 'Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.', d.id);
+        if (direct) fixIt({ do: 'series', at: d.id + '.A', ohms: pick }); else resize(d, I);
+      } else if (I > 0.0205) { add('warn', partName(d) + ' runs a little over 20 mA (' + mA(I) + ')', 'It will work, but runs hot and will not last as long. A slightly bigger resistor fixes it.', d.id); resize(d, I); }
+      else if (I < 0.001) { add('warn', partName(d) + ' will be very dim (' + mA(I) + ')', 'Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.', d.id); resize(d, I); }
     } else if (s.volts[k] - s.volts[a] > 0.5) {
       add('stop', partName(d) + ' is the wrong way round', 'An LED only lets current through one way, so it will not light. Its long leg (the flat side of the triangle) should face the + side.', d.id);
-      f[f.length - 1].flip = d.id;
+      f[f.length - 1].flip = d.id; fixIt({ do: 'flip', id: d.id });
     } else if (s.fixed.size > 1) {
       add('warn', partName(d) + ' will not light', 'There is not enough voltage across it: it needs about ' + fmtV(vf) + '.', d.id);
     }
@@ -132,7 +164,7 @@ export function analyse(n: Netlist): NetVerdict {
     if (a < 0 || k < 0 || s.on.has(d.id) || s.uncertain.has(a) || s.uncertain.has(k)) continue;
     if (s.volts[k] - s.volts[a] > 0.5 && drawn < 1e-4) {
       add('stop', partName(d) + ' is the wrong way round', 'A diode only lets current through one way, and this one points against it, so no current flows and nothing in the circuit works. Its triangle should point away from the + side. If you meant an LED, draw its two small arrows, or write LED beside it.', d.id);
-      f[f.length - 1].flip = d.id;
+      f[f.length - 1].flip = d.id; fixIt({ do: 'flip', id: d.id });
     }
   }
   /* Two LEDs side by side sharing one resistor: the brighter one takes the current. */
@@ -157,7 +189,7 @@ export function analyse(n: Netlist): NetVerdict {
     const across = s.volts[a] - s.volts[b];
     if (c.kind === 'ecap' && certain && across < -0.5) {
       add('stop', partName(c) + ' is the wrong way round', 'An electrolytic capacitor must have its + leg on the higher voltage. Backwards, it can swell or burst. The stripe on its side marks the − leg.', c.id);
-      f[f.length - 1].flip = c.id;
+      f[f.length - 1].flip = c.id; fixIt({ do: 'flip', id: c.id });
     }
     const peak = certain ? Math.abs(across) : Math.max(n.volts, ...bats.map((b2) => b2.volts ?? 0));
     if (c.volts && peak > c.volts) add('stop', partName(c) + ' is rated below the voltage it sees', 'It is rated ' + fmtV(c.volts) + ' and sees about ' + fmtV(peak) + '. Use one rated at least ' + fmtV(Math.ceil(peak * 1.5)) + '.', c.id);
@@ -185,7 +217,10 @@ export function analyse(n: Netlist): NetVerdict {
         if (heavy) add('stop', label + ' is powering ' + partName(heavy.p), 'A board pin gives a few milliamps; ' + (heavy.p.kind === 'servo' ? 'a servo\'s power wire' : 'a ' + KINDS[heavy.p.kind].name) + ' needs far more. Drive it through a transistor or a driver board, from its own supply.', b.id, heavy.p.id);
         // Inputs with a button and no pull resistor float.
         const btn = others.find((x) => x.p.kind === 'button' || x.p.kind === 'switch');
-        if (btn && !others.some((x) => x.p.kind === 'resistor' || x.p.kind === 'pot')) add('warn', label + ' floats while ' + partName(btn.p) + ' is up', 'An input pin that is connected to nothing reads random values. Add a 10 kΩ resistor from the pin to GND (or to ' + (info.logic === 5 ? '5V' : '3V3') + '), or turn on the board\'s internal pull-up in your code.', b.id, btn.p.id);
+        if (btn && !others.some((x) => x.p.kind === 'resistor' || x.p.kind === 'pot')) {
+          add('warn', label + ' floats while ' + partName(btn.p) + ' is up', 'An input pin that is connected to nothing reads random values. Add a 10 kΩ resistor from the pin to GND (or to ' + (info.logic === 5 ? '5V' : '3V3') + '), or turn on the board\'s internal pull-up in your code.', b.id, btn.p.id);
+          if (!gndNets.includes(ni)) fixIt({ do: 'add', kind: 'resistor', value: '10 kΩ', ohms: 10000, pins: [['1', r], ['2', gndRef(b)]] });
+        }
         // Current drawn from an output pin.
         const I = s.sourceAmps.get(r);
         if (s.outputs.includes(r) && I !== undefined && Math.abs(I) > info.pinMaxA) {
@@ -198,9 +233,9 @@ export function analyse(n: Netlist): NetVerdict {
     for (const bat of bats) {
       const m = net(bat, '-');
       const sharesSomething = n.nets.some((w) => w.some((r) => partOf(r) === b.id)) && m >= 0;
-      if (sharesSomething && gndNets.length && !gndNets.includes(m)) add('warn', 'The battery\'s − and the ' + info.name + '\'s GND are not joined', 'With two supplies, the grounds must be wired together, or signals between them have nothing to measure against.', bat.id, b.id);
+      if (sharesSomething && gndNets.length && !gndNets.includes(m)) { add('warn', 'The battery\'s − and the ' + info.name + '\'s GND are not joined', 'With two supplies, the grounds must be wired together, or signals between them have nothing to measure against.', bat.id, b.id); fixIt({ do: 'join', a: bat.id + '.-', b: gndRef(b) }); }
     }
-    if (!gndNets.length && n.nets.some((w) => w.some((r) => partOf(r) === b.id))) add('warn', 'The ' + info.name + '\'s GND is not connected', 'Every circuit a board drives needs a wire back to one of its GND pins.', b.id);
+    if (!gndNets.length && n.nets.some((w) => w.some((r) => partOf(r) === b.id))) { add('warn', 'The ' + info.name + '\'s GND is not connected', 'Every circuit a board drives needs a wire back to one of its GND pins.', b.id); if (bats.length === 1) fixIt({ do: 'join', a: b.id + '.GND', b: bats[0].id + '.-' }); }
   }
 
   /* Servos */
@@ -214,7 +249,7 @@ export function analyse(n: Netlist): NetVerdict {
     }
     if (sig >= 0 && g >= 0) {
       const driver = netParts(sig).find((x) => x.p.kind === 'board');
-      if (driver && !boardNets(driver.p, 'gnd').includes(g)) add('stop', 'The servo\'s ground is not joined to the ' + BOARDS[driver.p.board ?? 'other'].name + '\'s GND', 'The signal wire needs a shared ground to mean anything. Wire the servo\'s brown or black wire to a GND pin as well as to its supply\'s −.', sv.id, driver.p.id);
+      if (driver && !boardNets(driver.p, 'gnd').includes(g)) { add('stop', 'The servo\'s ground is not joined to the ' + BOARDS[driver.p.board ?? 'other'].name + '\'s GND', 'The signal wire needs a shared ground to mean anything. Wire the servo\'s brown or black wire to a GND pin as well as to its supply\'s −.', sv.id, driver.p.id); fixIt({ do: 'join', a: sv.id + '.G', b: gndRef(driver.p) }); }
     }
   }
 
@@ -225,14 +260,24 @@ export function analyse(n: Netlist): NetVerdict {
     if (ctl < 0) { add('stop', partName(q) + ': the ' + (bipolar ? 'base' : 'gate') + ' is not connected', 'Without a signal on its ' + (bipolar ? 'base' : 'gate') + ' the transistor never switches.', q.id); continue; }
     const here = netParts(ctl).filter((x) => x.p.id !== q.id);
     const hasR = here.some((x) => x.p.kind === 'resistor' || x.p.kind === 'pot');
-    if (bipolar && !hasR && s.fixed.has(ctl)) add('stop', partName(q) + ' needs a base resistor', 'The base is wired straight to a supply or a pin. It would draw as much current as it can and burn out the transistor or the pin. Put about 1 kΩ between the pin and the base.', q.id);
-    if (!bipolar && !hasR) add('warn', partName(q) + ': no pull-down on the gate', 'A MOSFET gate that floats can switch on by itself while the board starts up. Add a 10 kΩ resistor from the gate to the source.', q.id);
+    if (bipolar && !hasR && s.fixed.has(ctl)) { add('stop', partName(q) + ' needs a base resistor', 'The base is wired straight to a supply or a pin. It would draw as much current as it can and burn out the transistor or the pin. Put about 1 kΩ between the pin and the base.', q.id); fixIt({ do: 'series', at: q.id + '.B', ohms: 1000 }); }
+    if (!bipolar && !hasR) { add('warn', partName(q) + ': no pull-down on the gate', 'A MOSFET gate that floats can switch on by itself while the board starts up. Add a 10 kΩ resistor from the gate to the source.', q.id); fixIt({ do: 'add', kind: 'resistor', value: '10 kΩ', ohms: 10000, pins: [['1', q.id + '.G'], ['2', q.id + '.S']] }); }
     // A motor or relay switched by a transistor needs a diode across it.
     const loadNet = net(q, bipolar ? 'C' : 'D');
     for (const ld of netParts(loadNet).filter((x) => x.p.kind === 'motor' || x.p.kind === 'relay')) {
       const ends = (KINDS[ld.p.kind].pins ?? n.nets.flat().filter((r) => partOf(r) === ld.p.id).map(pinOf)).map((pin) => net(ld.p, pin)).filter((k) => k >= 0);
       const guarded = n.parts.some((d) => d.kind === 'diode' && ends.includes(net(d, 'A')) && ends.includes(net(d, 'K')));
-      if (!guarded) add('warn', partName(ld.p) + ' has no diode across it', 'When the transistor switches it off, the coil kicks back a voltage spike that can kill the transistor. Put a diode such as a 1N4007 across it, its stripe towards +.', ld.p.id, q.id);
+      if (!guarded) {
+        add('warn', partName(ld.p) + ' has no diode across it', 'When the transistor switches it off, the coil kicks back a voltage spike that can kill the transistor. Put a diode such as a 1N4007 across it, its stripe towards +.', ld.p.id, q.id);
+        // The end on the transistor is the − end when the transistor sits below the load (NPN, N-channel), the + end above it.
+        const pins = (KINDS[ld.p.kind].pins ?? n.nets.flat().filter((r) => partOf(r) === ld.p.id).map(pinOf)).filter((pin) => net(ld.p, pin) >= 0);
+        const atQ = pins.find((pin) => net(ld.p, pin) === loadNet), far = pins.find((pin) => net(ld.p, pin) !== loadNet);
+        if (atQ && far) {
+          const low = q.kind === 'npn' || q.kind === 'nmos';
+          const [aPin, kPin] = low ? [atQ, far] : [far, atQ];
+          fixIt({ do: 'add', kind: 'diode', value: '1N4007', pins: [['A', ld.p.id + '.' + aPin], ['K', ld.p.id + '.' + kPin]], across: ld.p.id });
+        }
+      }
     }
   }
 

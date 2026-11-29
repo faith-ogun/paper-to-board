@@ -458,3 +458,30 @@ main.wrap.tech { max-width: 1320px; }
 .spec { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
 .spec li { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
 .tech .modes-table table { font-size: 16px; }
+
+/* Fix it for me */
+.fixcard { grid-column: 1 / -1; border-color: var(--green); box-shadow: 0 0 0 3px var(--tint-green), var(--shadow); }
+body[data-fixed] #sheet { display: none; }
+.num.fixnum { background: var(--green); }
+.num.fixnum svg { width: 16px; height: 16px; }
+.fix-lede { margin: 0; font-size: 16px; color: var(--soft); max-width: 75ch; }
+.fix-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; margin-top: 16px; }
+.fix-cmp figure { margin: 0; min-width: 0; display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.fix-cmp figcaption { padding: 10px 14px; font-size: 14px; font-weight: 800; color: var(--soft); background: var(--cream); border-bottom: 1.5px solid var(--line); }
+.fix-cmp figure.fixed { border-color: var(--green); }
+.fix-cmp figure.fixed figcaption { color: var(--green-ink); background: var(--tint-green); border-bottom-color: var(--green); }
+.fix-cmp .pic { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: 14px; min-height: 240px; }
+.fix-cmp .pic img, .fix-cmp .pic svg { display: block; max-width: 100%; max-height: 540px; width: auto; height: auto; }
+.fix-cmp .pic svg { width: 100%; }
+.fix-cmp .pic .small { color: #4b5160; }
+@media (max-width: 760px) { .fix-cmp { grid-template-columns: minmax(0, 1fr); } }
+.fix-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
+.fix-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: start; }
+.fix-list .tick { grid-row: span 2; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: var(--green); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.fix-list b { font-size: 16px; line-height: 1.4; }
+.fix-list .why { font-size: 14.5px; color: var(--soft); }
+.fix-left { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--tint-red); display: grid; gap: 4px; font-size: 15px; }
+.v-fixall { margin-top: 16px; padding-top: 14px; border-top: 1.5px dashed var(--line); display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.v-fixall > span { flex: 1 1 220px; font-size: 14px; color: var(--soft); }
+.btn.fixall { gap: 8px; border: 2px solid var(--green); color: var(--green-ink); background: var(--surface); font-weight: 800; }
+.btn.fixall:hover { border-color: var(--green-ink); background: var(--tint-green); }

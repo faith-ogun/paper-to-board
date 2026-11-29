@@ -11,9 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && firebase deploy --only hosting --project=paper-to-board"
+    "deploy": "npm run build && firebase deploy --only hosting --project=paper-to-board",
+    "build:diagram": "vite build --config tools/diagram-bundle/vite.config.ts"
   },
   "dependencies": {
+    "elkjs": "0.11.1",
     "firebase": "^13.3.0"
   },
   "devDependencies": {
