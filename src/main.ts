@@ -383,7 +383,7 @@ async function renderFixCard(): Promise<void> {
   card.hidden = false;
   card.innerHTML = '<div class="card-head"><h2 class="sec"><span class="num fixnum">' + WRENCH + '</span>Fixed for you</h2><button class="btn small" id="unfix" type="button">Back to my drawing</button></div>'
     + '<p class="fix-lede">Plain code made the changes the safety check asked for and drew the circuit again. ' + esc(after) + '</p>'
-    + '<div class="fix-cmp"><figure><figcaption>Your drawing</figcaption><div class="pic">' + (f.left || '<span class="small">Typed in by hand</span>') + '</div></figure>'
+    + '<div class="fix-cmp"><figure><figcaption>Your drawing</figcaption><div class="pic">' + (f.left || '<span class="small">' + (f.src.kind === 'link' ? 'Opened from a shared link, so there is no drawing to show' : 'Typed in by hand') + '</span>') + '</div></figure>'
     + '<figure class="fixed"><figcaption>Fixed, drawn by code</figcaption><div class="pic" id="fixDia"><span class="small">Drawing the fixed circuit</span></div></figure></div>'
     + '<ul class="fix-list">' + f.res.changes.map((c) => '<li><span class="tick">' + TICK + '</span><b>' + esc(c.text) + '</b><span class="why">Fixes: ' + esc(c.why) + '</span></li>').join('') + '</ul>'
     + (left.some((x) => !x.fix && x.level === 'stop') ? '<div class="fix-left"><b>Still yours to fix</b>' + left.filter((x) => x.level === 'stop').map((x) => '<span>' + esc(x.title) + '</span>').join('') + '</div>' : '');
