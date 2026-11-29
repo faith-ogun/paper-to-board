@@ -203,11 +203,18 @@ function renderEditor(): void {
   $('#edDone').onclick = () => { state.sel = -1; renderChain(); renderEditor(); };
 }
 
+/** While you draw, a verdict comes from the live read on this computer; when the pen rests, Gemini in
+    the cloud checks the finished drawing and its verdict is the final one. Say so, so a change from
+    the live verdict to the final one reads as the plan it is. */
+function liveLabel(level: string): string {
+  const live = state.mode === 'draw' && state.src.kind === 'device' && state.src.live === true && navigator.onLine && level !== 'wait';
+  return live ? '<p class="v-live"><span class="dot dev"></span>Live read on this computer while you draw. When you stop, Gemini in the cloud checks the finished drawing and gives the final verdict.</p>' : '';
+}
 function renderVerdict(v: Verdict): void {
   if (v.level === 'wait' && state.mode === 'draw' && !state.c.chain.length) v = { ...v, title: 'Waiting for your drawing', detail: 'Draw the battery (two plates, the longer one is +), then the parts along the loop: a zigzag for a resistor, a triangle with a bar for an LED. Write values beside them. The check runs after every pause.' };
   const el = $('#verdict'), word = v.word ?? { go: 'GO', stop: 'STOP', warn: 'CHECK', wait: 'WAITING' }[v.level];
   el.className = 'verdict ' + v.level;
-  let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + word + '</span><span class="v-title">' + esc(v.title) + '</span></div>';
+  let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + word + '</span><span class="v-title">' + esc(v.title) + '</span></div>' + liveLabel(v.level);
   if (v.detail) h += '<p class="v-detail">' + esc(v.detail) + '</p>';
   v.notes.forEach((n) => { h += '<p class="v-detail">' + esc(n) + '</p>'; });
   if (v.nums.length) h += '<div class="nums">' + v.nums.map((n) => '<div><b>' + esc(n[1]) + '</b><span>' + esc(n[0]) + '</span></div>').join('') + '</div>';
@@ -305,7 +312,7 @@ function renderNetEditor(): void {
 function renderNetVerdict(v: NetVerdict): void {
   const el = $('#verdict');
   el.className = 'verdict ' + v.level;
-  let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + esc(v.word) + '</span><span class="v-title">' + esc(v.title) + '</span></div>';
+  let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + esc(v.word) + '</span><span class="v-title">' + esc(v.title) + '</span></div>' + liveLabel(v.level);
   if (v.detail) h += '<p class="v-detail">' + esc(v.detail) + '</p>';
   const shown = v.listed;
   if (shown.length) h += '<ul class="findings">' + shown.map((f) => '<li class="f-' + f.level + '"><b>' + esc(f.title) + '</b><span>' + esc(f.detail) + '</span></li>').join('') + '</ul>';
@@ -528,7 +535,7 @@ function applyLive(r: ReadResult, version: number): void {
   if (r.net) chooseNetValues(r.net); // the same value the page chose, so a blank read twice compares equal
   const changed = r.net ? JSON.stringify(r.net) !== JSON.stringify(state.net) : !!state.net || !sameCircuit(r.circuit, state.c);
   if (changed) { if (r.net) setNet(r.net, { ...sourceOf(r), live: true }); else setCircuit(r.circuit, { ...sourceOf(r), live: true }); }
-  else { state.src = { ...sourceOf(r), live: true }; renderSource(); }
+  else { state.src = { ...sourceOf(r), live: true }; renderSource(); if (state.net) renderNetVerdict(state.nv!); else renderVerdict(state.verdict); } // drops the live label once the cloud agrees
   const where = (r.source === 'on_device' ? 'on this computer' : 'in the cloud') + ' in ' + num(r.ms / 1000, 1) + ' s';
   let t = r.net ? (changed ? 'The whole circuit, read ' + where + ': ' + r.net.parts.length + ' parts.' : 'Read ' + where + ': the same circuit.')
     : !r.circuit.chain.length ? 'No parts found yet, read ' + where + '. Draw the battery, then the parts along the loop.'
