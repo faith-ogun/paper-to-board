@@ -3,6 +3,7 @@ import './styles.css';
 import type { Circuit, Part, Plan, Verdict } from './engine/types';
 import { num, fmtV, fmtOhms, shortOhms, bands, parseOhms, LED_COLOURS, LED_HEX, BAND_HEX, cap, clone } from './engine/units';
 import { check } from './engine/check';
+import { chooseLoopValue, chooseNetValues } from './engine/choose';
 import { place } from './engine/place';
 import { stepHTML, speakable, describe, explainText, partsList } from './engine/steps';
 import { encode, decode, encodeNet, decodeNet } from './engine/share';
@@ -94,6 +95,7 @@ async function detectEngine(): Promise<void> {
 /* ───────── rendering ───────── */
 function setCircuit(c: Circuit, src: SourceInfo, keepStep = false): void {
   state.net = null; state.nv = null;
+  chooseLoopValue(c);
   state.c = c; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
   $('#work').hidden = false;
@@ -103,6 +105,7 @@ function edited(c: Circuit): void { setCircuit(c, { ...state.src, edited: true }
 
 /** Any circuit: the netlist path. */
 function setNet(n: Netlist, src: SourceInfo, keepStep = false): void {
+  chooseNetValues(n);
   state.net = n; state.src = src; state.sel = -1;
   if (!keepStep) state.step = 0;
   $('#work').hidden = false;
@@ -149,7 +152,7 @@ function chipHTML(p: Part, i: number): string {
   const sel = i === state.sel ? ' sel' : '';
   if (p.kind === 'resistor') {
     const b = bands(p.ohms);
-    return '<button class="chip' + sel + '" data-i="' + i + '" type="button" aria-label="Resistor ' + esc(fmtOhms(p.ohms)) + ', tap to edit"><span class="mini-res" aria-hidden="true">' + (b ? b.map((x) => '<i style="background:' + BAND_HEX[x] + '"></i>').join('') : '') + '</span>' + esc(fmtOhms(p.ohms)) + '</button>';
+    return '<button class="chip' + sel + '" data-i="' + i + '" type="button" aria-label="Resistor ' + esc(fmtOhms(p.ohms)) + ', tap to edit"><span class="mini-res" aria-hidden="true">' + (b ? b.map((x) => '<i style="background:' + BAND_HEX[x] + '"></i>').join('') : '') + '</span>' + esc(fmtOhms(p.ohms)) + (p.chosen ? ' <em class="chosen">chosen</em>' : '') + '</button>';
   }
   if (p.kind === 'led') return '<button class="chip' + sel + (p.forward ? '' : ' bad') + '" data-i="' + i + '" type="button" aria-label="' + p.colour + ' LED, ' + (p.forward ? 'pointing forward' : 'backwards') + ', tap to edit"><span class="mini-led" style="background:' + LED_HEX[p.colour] + '" aria-hidden="true"></span>' + cap(p.colour) + ' LED <span class="dir">' + (p.forward ? '▶ forward' : '◀ backwards') + '</span></button>';
   return '<button class="chip' + sel + '" data-i="' + i + '" type="button" aria-label="Push button, tap to edit">Push button</button>';
@@ -190,7 +193,7 @@ function renderEditor(): void {
     if (edR) edR.oninput = () => {
       const v = parseOhms(edR.value);
       $('#edROk').textContent = v > 0 ? fmtOhms(v) : 'not a value yet';
-      if (v > 0) { const c2 = clone(state.c); const r = c2.chain[i]; if (r.kind === 'resistor') r.ohms = v; state.c = c2; state.src = { ...state.src, edited: true }; renderAround(i); }
+      if (v > 0) { const c2 = clone(state.c); const r = c2.chain[i]; if (r.kind === 'resistor') { r.ohms = v; r.chosen = false; } state.c = c2; state.src = { ...state.src, edited: true }; renderAround(i); }
     };
     const edC = q<HTMLSelectElement>('#edC');
     if (edC) edC.onchange = () => upd((x) => { if (x.kind === 'led') x.colour = edC.value as typeof x.colour; });
@@ -201,7 +204,7 @@ function renderEditor(): void {
 }
 
 function renderVerdict(v: Verdict): void {
-  if (v.level === 'wait' && state.mode === 'draw') v = { ...v, title: 'Waiting for your drawing', detail: 'Draw the battery (two plates, the longer one is +), then the parts along the loop: a zigzag for a resistor, a triangle with a bar for an LED. Write values beside them. The check runs after every pause.' };
+  if (v.level === 'wait' && state.mode === 'draw' && !state.c.chain.length) v = { ...v, title: 'Waiting for your drawing', detail: 'Draw the battery (two plates, the longer one is +), then the parts along the loop: a zigzag for a resistor, a triangle with a bar for an LED. Write values beside them. The check runs after every pause.' };
   const el = $('#verdict'), word = v.word ?? { go: 'GO', stop: 'STOP', warn: 'CHECK', wait: 'WAITING' }[v.level];
   el.className = 'verdict ' + v.level;
   let h = '<h2 class="sec"><span class="num">3</span>Safety check</h2><div class="v-top"><span class="v-word">' + word + '</span><span class="v-title">' + esc(v.title) + '</span></div>';
@@ -259,7 +262,7 @@ function renderExplain(v: Verdict): void {
 const KIND_DOT: Partial<Record<string, string>> = { resistor: '#b49a63', led: '#ff3b30', board: '#2f9e5b', servo: '#1f63c6', motor: '#596069', npn: '#22262c', pnp: '#22262c', nmos: '#22262c', pmos: '#22262c', battery: '#d62828' };
 function netChip(p: NetPart, i: number): string {
   const sel = i === state.sel ? ' sel' : '';
-  const label = p.kind === 'resistor' ? p.id + ' ' + (p.ohms ? fmtOhms(p.ohms) : '?') : p.kind === 'led' ? p.id + ' ' + cap(p.colour ?? 'red') + ' LED' : p.kind === 'board' ? partName(p) : p.kind === 'battery' ? '+ ' + fmtV(p.volts ?? 9) : p.id + ' ' + (p.value || KINDS[p.kind].name);
+  const label = p.kind === 'resistor' ? p.id + ' ' + (p.ohms ? fmtOhms(p.ohms) + (p.chosen ? ' (chosen)' : '') : '?') : p.kind === 'led' ? p.id + ' ' + cap(p.colour ?? 'red') + ' LED' : p.kind === 'board' ? partName(p) : p.kind === 'battery' ? '+ ' + fmtV(p.volts ?? 9) : p.id + ' ' + (p.value || KINDS[p.kind].name);
   const dot = p.kind === 'led' ? LED_HEX[p.colour ?? 'red'] : KIND_DOT[p.kind] ?? '#8a8473';
   const bad = state.nv?.findings.some((f) => f.level === 'stop' && f.parts.includes(p.id)) ? ' bad' : '';
   return '<button class="chip' + sel + bad + '" data-n="' + i + '" type="button" aria-label="' + esc(partName(p)) + ', tap to edit"><span class="mini-led" style="background:' + dot + '" aria-hidden="true"></span>' + esc(label) + '</button>';
@@ -286,7 +289,7 @@ function renderNetEditor(): void {
   ed.innerHTML = h;
   const upd = (fn: (q: NetPart, m: Netlist) => void): void => { const m = clone(state.net!); fn(m.parts[i], m); const keep = state.sel; netEdited(m); state.sel = keep; renderNetChips(); renderNetEditor(); };
   const edR = q<HTMLInputElement>('#edR');
-  if (edR) edR.onchange = () => { const v = parseOhms(edR.value); if (v > 0) upd((x) => { x.ohms = v; x.value = shortOhms(v); }); };
+  if (edR) edR.onchange = () => { const v = parseOhms(edR.value); if (v > 0) upd((x) => { x.ohms = v; x.value = shortOhms(v); x.chosen = false; }); };
   const edC = q<HTMLSelectElement>('#edC');
   if (edC) edC.onchange = () => upd((x) => { x.colour = edC.value as NetPart['colour']; });
   const edV = q<HTMLInputElement>('#edV');
@@ -519,6 +522,7 @@ function applyLive(r: ReadResult, version: number): void {
     renderTally();
     return;
   }
+  if (r.net) chooseNetValues(r.net); // the same value the page chose, so a blank read twice compares equal
   const changed = r.net ? JSON.stringify(r.net) !== JSON.stringify(state.net) : !!state.net || !sameCircuit(r.circuit, state.c);
   if (changed) { if (r.net) setNet(r.net, { ...sourceOf(r), live: true }); else setCircuit(r.circuit, { ...sourceOf(r), live: true }); }
   else { state.src = { ...sourceOf(r), live: true }; renderSource(); }

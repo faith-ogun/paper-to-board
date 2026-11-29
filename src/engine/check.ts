@@ -1,8 +1,14 @@
 /* The safety check. Plain arithmetic with Ohm's law. The model never takes part in this. */
 import type { Circuit, LedPart, ResistorPart, Verdict } from './types';
 import { VF, TARGET_AMPS, KIT_WATTS, nextE12, fmtOhms, fmtV, num } from './units';
+import { chosenLoopNote } from './choose';
 
 export function check(c: Circuit): Verdict {
+  const v = verdict(c), note = chosenLoopNote(c);
+  return note ? { ...v, notes: [note, ...v.notes] } : v;
+}
+
+function verdict(c: Circuit): Verdict {
   const V = c.volts, ch = c.chain;
   const leds = ch.filter((p): p is LedPart => p.kind === 'led');
   const res = ch.filter((p): p is ResistorPart => p.kind === 'resistor');
@@ -12,7 +18,9 @@ export function check(c: Circuit): Verdict {
   if (!ch.length) return { ...base, level: 'wait', word: 'WAITING', title: 'Add the parts from your drawing', detail: 'Add them in the order the current meets them, starting from the + side of the battery.' };
   if (!(V > 0)) return { ...base, level: 'stop', title: 'No supply voltage', detail: 'Tap the battery above and type its voltage so the check can run.' };
   const unread = res.find((p) => !(p.ohms > 0));
-  if (unread) return { ...base, level: 'stop', title: 'A resistor has no value I can read', detail: 'Tap that resistor above and type its value, for example 390 or 4k7.' };
+  // No value written, and nothing fixes the right size (no LED in the loop, or two blank resistors):
+  // ask for it. Never guess a number, and never stop for it.
+  if (unread) return { ...base, level: 'wait', word: 'WAITING', title: 'Write the resistor\'s value', detail: 'No value is written beside the resistor, so the check cannot work out the current. Write it beside the zigzag (for example 390 or 4k7), or tap the resistor above and type it.' };
   if (!leds.length && !res.length) return { ...base, level: 'stop', title: 'Pressing the button would short the battery', detail: 'With nothing to resist it, the battery pushes as much current as it can. The wires and the battery get hot, and a 9 V battery can burn your fingers.' };
 
   const rev = leds.find((p) => !p.forward);

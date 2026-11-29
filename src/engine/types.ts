@@ -3,7 +3,7 @@
 
 export type LedColour = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'white';
 
-export interface ResistorPart { kind: 'resistor'; ohms: number }
+export interface ResistorPart { kind: 'resistor'; ohms: number; /** No value was written, so the code chose the right one. */ chosen?: boolean }
 export interface LedPart { kind: 'led'; colour: LedColour; forward: boolean }
 export interface ButtonPart { kind: 'button' }
 export type Part = ResistorPart | LedPart | ButtonPart;

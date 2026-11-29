@@ -80,7 +80,11 @@ export function sameCircuit(a: Circuit, b: Circuit): boolean {
   return a.chain.every((p, i) => {
     const q = b.chain[i];
     if (p.kind !== q.kind) return false;
-    if (p.kind === 'resistor' && q.kind === 'resistor') return Math.abs(p.ohms - q.ohms) < 0.5;
+    if (p.kind === 'resistor' && q.kind === 'resistor') {
+      // A value the code chose counts as no value written, so a blank read twice is the same reading.
+      const x = p.chosen || !(p.ohms > 0) ? 0 : p.ohms, y = q.chosen || !(q.ohms > 0) ? 0 : q.ohms;
+      return Math.abs(x - y) < 0.5;
+    }
     if (p.kind === 'led' && q.kind === 'led') return p.colour === q.colour && p.forward === q.forward;
     return true;
   });

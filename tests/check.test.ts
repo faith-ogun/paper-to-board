@@ -38,7 +38,7 @@ describe('the twenty drawings, where the check decides', () => {
 describe('the other things the check catches', () => {
   it('nothing yet: waiting', () => { expect(check(cir(9)).level).toBe('wait'); });
   it('a button alone would short the battery', () => { const v = check(cir(9, B())); expect(v.level).toBe('stop'); expect(v.title).toMatch(/short/); });
-  it('a resistor with no value', () => { expect(check(cir(9, R(NaN), L())).title).toMatch(/no value/); });
+  it('a resistor with no value: asks for it, never stops (the page chooses one beside an LED first, see choose.test.ts)', () => { const v = check(cir(9, R(NaN), L())); expect(v.level).toBe('wait'); expect(v.title).toMatch(/value/); });
   it('no voltage', () => { expect(check(cir(0, R(390), L())).title).toBe('No supply voltage'); });
   it('very dim under 1 mA', () => { const v = check(cir(9, R(10000), L())); expect(v.level).toBe('warn'); expect(v.title).toBe('Very dim'); expect(v.fix?.label).toBe('Change it to 390 Ω'); });
   it('not enough voltage for a blue LED on 3 V', () => { const v = check(cir(3, R(100), L('blue'))); expect(v.level).toBe('warn'); expect(v.title).toMatch(/Not enough voltage/); });

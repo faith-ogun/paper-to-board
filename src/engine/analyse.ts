@@ -6,6 +6,7 @@ import type { Level } from './types';
 import { solve, diodeVf, type Solution } from './solve';
 import { BOARDS, KINDS, boardPin, netIndex, partOf, pinOf, partName, type Netlist, type NetPart } from './net';
 import { TARGET_AMPS, KIT_WATTS, nextE12, fmtOhms, fmtV, num, joinAnd } from './units';
+import { chosenNetNote } from './choose';
 
 export interface Finding { level: 'stop' | 'warn' | 'go'; title: string; detail: string; parts: string[] }
 
@@ -118,6 +119,16 @@ export function analyse(n: Netlist): NetVerdict {
       add('warn', partName(d) + ' will not light', 'There is not enough voltage across it: it needs about ' + fmtV(vf) + '.', d.id);
     }
   }
+  /* A plain diode pointing against the current. Across a coil (a flyback diode) that is its job,
+     and the coil still draws current; but if nothing at all can flow, it blocks the circuit. */
+  const drawn = [...s.sourceAmps.values()].reduce((t, x) => t + Math.abs(x), 0);
+  for (const d of n.parts.filter((p) => p.kind === 'diode')) {
+    const a = net(d, 'A'), k = net(d, 'K');
+    if (a < 0 || k < 0 || s.on.has(d.id) || s.uncertain.has(a) || s.uncertain.has(k)) continue;
+    if (s.volts[k] - s.volts[a] > 0.5 && drawn < 1e-4) {
+      add('stop', partName(d) + ' is the wrong way round', 'A diode only lets current through one way, and this one points against it, so no current flows and nothing in the circuit works. Its triangle should point away from the + side. If you meant an LED, draw its two small arrows, or write LED beside it.', d.id);
+    }
+  }
   /* Two LEDs side by side sharing one resistor: the brighter one takes the current. */
   for (let i = 0; i < leds.length; i++) for (let j = i + 1; j < leds.length; j++) {
     const x = leds[i], y = leds[j];
@@ -126,7 +137,8 @@ export function analyse(n: Netlist): NetVerdict {
 
   /* Resistors */
   for (const r of n.parts.filter((p) => p.kind === 'resistor')) {
-    if (!((r.ohms ?? 0) > 0)) { add('warn', partName(r) + ': no value I can read', 'Type its value (for example 390 or 4k7) so the check can work out the currents.', r.id); continue; }
+    if (!((r.ohms ?? 0) > 0)) { add('warn', partName(r) + ' has no value written', 'Write its value beside it (for example 390 or 4k7), or tap it above and type it, so the check can work out the currents.', r.id); continue; }
+    if (r.chosen) notes.push(chosenNetNote(n, r));
     const P = s.watts.get(r.id) ?? 0;
     if (s.known.has(r.id) && P > KIT_WATTS) add('stop', partName(r) + ' would get hot', 'It would turn ' + num(P) + ' W into heat, more than the 0.25 W a kit resistor can take.', r.id);
   }

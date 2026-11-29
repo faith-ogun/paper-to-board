@@ -26,6 +26,8 @@ export interface NetPart {
   /** A capacitor's voltage rating, a regulator's output, a battery's voltage. */
   volts?: number;
   board?: BoardKind;
+  /** A resistor with no written value whose value the code chose (see choose.ts). */
+  chosen?: boolean;
 }
 
 export interface Netlist {
