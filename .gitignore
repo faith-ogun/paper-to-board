@@ -27,3 +27,12 @@ public/_test/
 
 # The twenty-drawing test: screen recordings are hundreds of MB
 twenty-drawings/recordings/*.mp4
+
+# Notes written for Claude, and personal notes, never go into git, in this or any repository
+# (Faith, 29 Nov 2026). The files stay on disk, so sessions still read them.
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+faith.md
+MEMORY.md
+memory.md
