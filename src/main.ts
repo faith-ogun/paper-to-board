@@ -567,7 +567,8 @@ const cloudCheck = new CloudCheck(
 );
 const live = new LiveLoop<ReadResult>({
   settleMs: 900, minGapMs: 400, busy: () => sketch.drawing,
-  run: async () => readDrawing(await sketch.toPng(EXPORT_PX), 'auto'),
+  // On ruled paper when there is no on-device model, since the read then goes to the cloud (sketch.ts says why).
+  run: async () => readDrawing(await sketch.toPng(EXPORT_PX, state.device !== 'available'), 'auto'),
   onStart: () => { paper.classList.add('reading'); strip('live dev', 'Reading your sketch on this computer'); },
   onDone: (r, v) => { paper.classList.remove('reading'); applyLive(r, v); },
   onError: (e) => {
@@ -596,7 +597,7 @@ async function liveCloudRead(reason = 'Gemini in the cloud is reading your sketc
   b.disabled = true; paper.classList.add('reading'); strip('live cloud', reason);
   // The version is taken before the read, so a reply about an older sketch is never shown over newer strokes.
   const v = sketch.model.version;
-  try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX), 'cloud'), v); }
+  try { applyLive(await readDrawing(await sketch.toPng(EXPORT_PX, true), 'cloud'), v); }
   catch (e) { strip('cloud', 'The cloud read stopped: ' + esc(friendly(e))); }
   finally { b.disabled = false; paper.classList.remove('reading'); }
 }

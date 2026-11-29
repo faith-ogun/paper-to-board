@@ -132,16 +132,25 @@ export class SketchView {
     }
   }
 
-  /** The picture the model reads: the ink on plain white, `width` pixels across. */
-  async toPng(width = SKETCH_W): Promise<Blob> {
+  /** The picture the model reads, `width` pixels across: the ink on plain white, or on ruled paper.
+      The cloud gets ruled paper: on Faith's sketch of two LEDs in series (29 Nov 2026), Gemini 3.8
+      Flash read the LEDs' direction right 24 times in 24 on ruled paper, in 2 to 3 s, but only about
+      half the time on plain white, and slowly. */
+  async toPng(width = SKETCH_W, ruled = false): Promise<Blob> {
     const cv = document.createElement('canvas');
     const k = width / SKETCH_W;
     cv.width = Math.max(1, Math.round(SKETCH_W * k));
     cv.height = Math.max(1, Math.round(SKETCH_H * k));
     const g = cv.getContext('2d');
     if (!g) throw new Error('No canvas');
-    g.fillStyle = '#fff';
+    g.fillStyle = ruled ? '#FAFAF6' : '#fff';
     g.fillRect(0, 0, cv.width, cv.height);
+    if (ruled) {
+      g.strokeStyle = '#CFD8F0'; g.lineWidth = 2 * k;
+      for (let y = 48; y < SKETCH_H; y += 50) { g.beginPath(); g.moveTo(0, y * k); g.lineTo(cv.width, y * k); g.stroke(); }
+      g.strokeStyle = '#ECAAA5';
+      g.beginPath(); g.moveTo(62 * k, 0); g.lineTo(62 * k, cv.height); g.stroke();
+    }
     g.drawImage(this.canvas, 0, 0, cv.width, cv.height);
     return new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('Could not export the sketch'))), 'image/png'));
   }
