@@ -7,7 +7,7 @@ import { chooseLoopValue, chooseNetValues } from './engine/choose';
 import { place } from './engine/place';
 import { stepHTML, speakable, describe, explainText, partsList } from './engine/steps';
 import { encode, decode, encodeNet, decodeNet } from './engine/share';
-import { KINDS, partName, type Netlist, type NetPart } from './engine/net';
+import { KINDS, partName, turnRound, type Netlist, type NetPart } from './engine/net';
 import { analyse, type NetVerdict } from './engine/analyse';
 import { netPartsList, describeNet, explainNetText, wires, wireText } from './engine/wiring';
 import { placeNet, netPlanSteps, type NetPlan } from './engine/netplace';
@@ -310,10 +310,13 @@ function renderNetVerdict(v: NetVerdict): void {
   const shown = v.listed;
   if (shown.length) h += '<ul class="findings">' + shown.map((f) => '<li class="f-' + f.level + '"><b>' + esc(f.title) + '</b><span>' + esc(f.detail) + '</span></li>').join('') + '</ul>';
   if (v.nums.length) h += '<div class="nums">' + v.nums.map((x) => '<div><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + '</span></div>').join('') + '</div>';
+  const flips = v.findings.filter((x) => x.level === 'stop' && x.flip).map((x) => x.flip!);
+  if (flips.length) h += '<div class="v-fix">' + flips.map((id) => '<button class="btn primary" data-flip="' + esc(id) + '" type="button">' + esc(flips.length > 1 ? 'Turn ' + id + ' round' : 'Turn it round') + '</button>').join(' ') + '</div>';
   v.notes.forEach((x) => { h += '<p class="v-detail">' + esc(x) + '</p>'; });
   if (v.cannot.length) h += '<div class="v-cannot"><b>What I cannot check from a drawing</b>' + v.cannot.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>';
   if (v.level !== 'wait') h += '<p class="v-who"><span class="dot code"></span>Checked by plain code: a circuit solver for the currents, and rules for the rest. The AI only reads the drawing; it never decides whether a circuit is safe.</p>';
   el.innerHTML = h;
+  el.querySelectorAll<HTMLButtonElement>('[data-flip]').forEach((b) => { b.onclick = () => { netEdited(turnRound(state.net!, b.dataset.flip!)); toast('Turned round. The check ran again.'); }; });
 }
 function renderNetBoard(): void {
   const v = state.nv!, locked = v.level === 'stop' || v.level === 'wait';

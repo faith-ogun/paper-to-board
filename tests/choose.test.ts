@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { check } from '../src/engine/check';
 import { chooseLoopValue, chooseNetValues } from '../src/engine/choose';
-import { fromNetModel, type ModelNetlist } from '../src/engine/net';
+import { fromNetModel, turnRound, type ModelNetlist } from '../src/engine/net';
 import { analyse } from '../src/engine/analyse';
 import { sameCircuit } from '../src/ai/reading';
 import type { Circuit } from '../src/engine/types';
@@ -84,5 +84,35 @@ describe('a plain diode the wrong way round', () => {
       nets: [['B1.+', 'R1.1', 'D1.K'], ['R1.2', 'D1.A', 'B1.-']],
     }));
     expect(v.findings.some((f) => f.title.includes('wrong way round'))).toBe(false);
+  });
+});
+
+describe('turning a part round from the whole-circuit check', () => {
+  const backwardsLed: ModelNetlist = {
+    v: 9,
+    parts: [{ id: 'B1', k: 'battery', x: '9V' }, { id: 'R1', k: 'resistor', x: '390' }, { id: 'D1', k: 'led', c: 'red' }],
+    nets: [['B1.+', 'R1.1'], ['R1.2', 'D1.K'], ['D1.A', 'B1.-']],
+  };
+
+  it('offers it on a backwards LED, and turning it round gives GO', () => {
+    const n = fromNetModel(backwardsLed);
+    const v = analyse(n);
+    expect(v.level).toBe('stop');
+    expect(v.findings.find((f) => f.level === 'stop')?.flip).toBe('D1');
+    const fixed = turnRound(n, 'D1');
+    expect(fixed.nets).toEqual([['B1.+', 'R1.1'], ['R1.2', 'D1.A'], ['D1.K', 'B1.-']]);
+    expect(analyse(fixed).level).toBe('go');
+    expect(n.nets[1]).toEqual(['R1.2', 'D1.K']); // the original is left as it was
+  });
+
+  it('offers it on a backwards plain diode that blocks the circuit', () => {
+    const n = fromNetModel({ ...backwardsLed, parts: [{ id: 'B1', k: 'battery', x: '9V' }, { id: 'R1', k: 'resistor', x: '390' }, { id: 'D1', k: 'diode', x: '' }] });
+    expect(analyse(n).findings.find((f) => f.level === 'stop')?.flip).toBe('D1');
+    expect(analyse(turnRound(n, 'D1')).findings.some((f) => f.title.includes('wrong way round'))).toBe(false);
+  });
+
+  it('leaves a part with more than two legs alone', () => {
+    const n = fromNetModel({ v: 9, parts: [{ id: 'Q1', k: 'npn', x: '2N2222' }], nets: [['Q1.B', 'Q1.C']] });
+    expect(turnRound(n, 'Q1')).toBe(n);
   });
 });

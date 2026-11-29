@@ -8,7 +8,11 @@ import { BOARDS, KINDS, boardPin, netIndex, partOf, pinOf, partName, type Netlis
 import { TARGET_AMPS, KIT_WATTS, nextE12, fmtOhms, fmtV, num, joinAnd } from './units';
 import { chosenNetNote } from './choose';
 
-export interface Finding { level: 'stop' | 'warn' | 'go'; title: string; detail: string; parts: string[] }
+export interface Finding {
+  level: 'stop' | 'warn' | 'go'; title: string; detail: string; parts: string[];
+  /** A part drawn the wrong way round: the page offers to turn it round. */
+  flip?: string;
+}
 
 export interface NetVerdict {
   level: Level;
@@ -115,6 +119,7 @@ export function analyse(n: Netlist): NetVerdict {
       else if (I < 0.001) add('warn', partName(d) + ' will be very dim (' + mA(I) + ')', 'Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.', d.id);
     } else if (s.volts[k] - s.volts[a] > 0.5) {
       add('stop', partName(d) + ' is the wrong way round', 'An LED only lets current through one way, so it will not light. Its long leg (the flat side of the triangle) should face the + side.', d.id);
+      f[f.length - 1].flip = d.id;
     } else if (s.fixed.size > 1) {
       add('warn', partName(d) + ' will not light', 'There is not enough voltage across it: it needs about ' + fmtV(vf) + '.', d.id);
     }
@@ -127,6 +132,7 @@ export function analyse(n: Netlist): NetVerdict {
     if (a < 0 || k < 0 || s.on.has(d.id) || s.uncertain.has(a) || s.uncertain.has(k)) continue;
     if (s.volts[k] - s.volts[a] > 0.5 && drawn < 1e-4) {
       add('stop', partName(d) + ' is the wrong way round', 'A diode only lets current through one way, and this one points against it, so no current flows and nothing in the circuit works. Its triangle should point away from the + side. If you meant an LED, draw its two small arrows, or write LED beside it.', d.id);
+      f[f.length - 1].flip = d.id;
     }
   }
   /* Two LEDs side by side sharing one resistor: the brighter one takes the current. */
@@ -149,7 +155,10 @@ export function analyse(n: Netlist): NetVerdict {
     if (a < 0 || b < 0) continue;
     const certain = !s.uncertain.has(a) && !s.uncertain.has(b);
     const across = s.volts[a] - s.volts[b];
-    if (c.kind === 'ecap' && certain && across < -0.5) add('stop', partName(c) + ' is the wrong way round', 'An electrolytic capacitor must have its + leg on the higher voltage. Backwards, it can swell or burst. The stripe on its side marks the − leg.', c.id);
+    if (c.kind === 'ecap' && certain && across < -0.5) {
+      add('stop', partName(c) + ' is the wrong way round', 'An electrolytic capacitor must have its + leg on the higher voltage. Backwards, it can swell or burst. The stripe on its side marks the − leg.', c.id);
+      f[f.length - 1].flip = c.id;
+    }
     const peak = certain ? Math.abs(across) : Math.max(n.volts, ...bats.map((b2) => b2.volts ?? 0));
     if (c.volts && peak > c.volts) add('stop', partName(c) + ' is rated below the voltage it sees', 'It is rated ' + fmtV(c.volts) + ' and sees about ' + fmtV(peak) + '. Use one rated at least ' + fmtV(Math.ceil(peak * 1.5)) + '.', c.id);
   }

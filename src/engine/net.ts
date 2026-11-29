@@ -327,3 +327,13 @@ export function partName(p: NetPart): string {
   if (!p.value || p.kind === 'led') return p.id + ' (' + what + ')';
   return p.id + ' (' + valueAndKind(p.value, what) + ')';
 }
+
+/** The circuit with one two-legged part turned round (an LED, a diode, an electrolytic capacitor):
+    its two legs swap wires. Used by the "Turn it round" button; the drawing itself is not changed. */
+export function turnRound(n: Netlist, id: string): Netlist {
+  const p = n.parts.find((x) => x.id === id);
+  const pins = p ? KINDS[p.kind].pins : null;
+  if (!p || !pins || pins.length !== 2) return n;
+  const [a, b] = pins.map((pin) => id + '.' + pin);
+  return { ...n, parts: n.parts.map((x) => ({ ...x })), nets: n.nets.map((net) => net.map((r) => (r === a ? b : r === b ? a : r))) };
+}
