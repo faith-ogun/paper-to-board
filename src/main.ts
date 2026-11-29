@@ -523,6 +523,8 @@ function renderLiveIdle(): void {
   }
 }
 function applyLive(r: ReadResult, version: number): void {
+  // The paper was cleared while this read was on its way: it belongs to a drawing that is gone.
+  if (sketch.model.blank) { renderLiveIdle(); renderTally(); return; }
   state.tally = count(state.tally, r.source, r.ms);
   const checking = r.source === 'in_cloud' && state.src.kind === 'device' && state.src.live === true;
   // A read of a sketch that has changed since it was exported is a read of a half-drawn circuit. The
@@ -642,7 +644,20 @@ toolBtns.forEach((b) => {
   };
 });
 $('#undo').onclick = () => sketch.undo();
-$('#clearSketch').onclick = () => sketch.clear();
+/** The bin: start again from scratch. The paper, the reading, the check, the board (and its Finished
+    board tick), the steps, the parts ticks, the explanation, the read counts and any cloud check
+    waiting to run all go back to how the page first opens. */
+function startAgain(): void {
+  cloudCheck.cancel();
+  live.drop();
+  state.showAll = false; $<HTMLInputElement>('#showAll').checked = false;
+  state.tally = emptyTally();
+  handoff('');
+  sketch.clear();
+  setCircuit(EMPTY(), { kind: 'blank' });
+  renderLiveIdle(); renderTally();
+}
+$('#clearSketch').onclick = startAgain;
 $('#liveCloud').onclick = () => void liveCloudRead();
 document.addEventListener('visibilitychange', () => live.setEnabled(liveAuto()));
 /* Offline: the on-device path needs no network, so the page keeps working; only the cloud button rests. */
