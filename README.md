@@ -1,6 +1,3 @@
-<!-- README open items (clear each line when done, delete the block when empty):
-- Video link: after filming on 29 November 2026
--->
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/paper-to-board-logo-reversed.png">
@@ -20,7 +17,7 @@
   <b>#BuildHybridAI 2026</b>&nbsp;·&nbsp;Firebase AI Logic, hybrid mode&nbsp;·&nbsp;Web, in Chrome with the built-in model&nbsp;·&nbsp;iPhone, with Apple's model
 </p>
 <p align="center">
-  <b>Live:</b> <a href="https://paper-to-board.web.app">paper-to-board.web.app</a>&nbsp;·&nbsp;<b>iPhone:</b> <a href="https://testflight.apple.com/join/Gkk7Ma4K">TestFlight</a>&nbsp;·&nbsp;<b>Video:</b> <i>link on submission</i>
+  <b>Live:</b> <a href="https://paper-to-board.web.app">paper-to-board.web.app</a>&nbsp;·&nbsp;<b>iPhone:</b> <a href="https://testflight.apple.com/join/Gkk7Ma4K">TestFlight</a>&nbsp;·&nbsp;<b>Video:</b> <a href="https://youtu.be/oTJJKQm0Yao">the 2:24 demo</a>
 </p>
 
 <p align="center">
@@ -199,7 +196,6 @@ answered (a 503 after three minutes), so the backend is the Gemini API in Google
   voltages per colour and a 0.25 W kit resistor. It does not know your particular LED's datasheet.
 - **Measured on one machine.** Timings are from one MacBook running Chrome 157 and one iPhone
   17 Pro Max, 16 to 26 November 2026. Yours will differ.
-- **Not filmed yet.** The video is the open item at the top of this file.
 
 ## Repo layout
 
