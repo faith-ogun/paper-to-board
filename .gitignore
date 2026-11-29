@@ -27,3 +27,10 @@ public/_test/
 
 # The twenty-drawing test: screen recordings are hundreds of MB
 twenty-drawings/recordings/*.mp4
+
+# The demo video: the overlay videos, the raw takes and the iMovie library are too big for git;
+# the script and the overlays' source are tracked, so the overlays can be rendered again.
+submission/demo/overlays/*.mov
+submission/demo/recordings/
+submission/demo/iMovie/
+submission/demo/overlay-src/node_modules
