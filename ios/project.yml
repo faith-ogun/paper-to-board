@@ -18,6 +18,13 @@ targets:
     platform: iOS
     sources:
       - path: PaperToBoard
+        excludes:
+          - Diagram/**
+      # The fixed-circuit diagram for "Fix it for me": the web's own schematic code, bundled by
+      # npm run build:diagram, copied whole into the app as the folder Diagram/.
+      - path: PaperToBoard/Diagram
+        type: folder
+        buildPhase: resources
       # Saved gemini-3.8-flash answers, loaded by a Debug-only launch argument for screenshots.
       # Left out of Release builds by EXCLUDED_SOURCE_FILE_NAMES below.
       - path: ../tests/fixtures/cloud-netlists.json
@@ -51,7 +58,7 @@ targets:
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         MARKETING_VERSION: "1.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        CURRENT_PROJECT_VERSION: "6"
+        CURRENT_PROJECT_VERSION: "7"
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: NO

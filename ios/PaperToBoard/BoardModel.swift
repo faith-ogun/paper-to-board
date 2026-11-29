@@ -25,6 +25,17 @@ struct SourceInfo {
     var saved = false
     /// A read of the sketch on the paper (the live loop, the cloud check or the cloud button), not of a photo.
     var live = false
+    /// Fix it for me changed the reading.
+    var fixed = false
+}
+
+/// Fix it for me: the reading as it was, what plain code changed, and the person's own drawing for the
+/// left of the comparison.
+struct FixState {
+    let orig: Netlist
+    let src: SourceInfo?
+    let res: Fixed
+    let drawing: UIImage?
 }
 
 struct Tally { var device = 0; var cloud = 0; var last: Double = 0 }
@@ -58,6 +69,13 @@ final class BoardModel: ObservableObject {
     /// Goes up each time the bin starts the page again, so views with their own state (the parts
     /// ticks) start again too.
     @Published private(set) var fresh = 0
+    /// Fix it for me, while the screen shows the fixed circuit; nil otherwise.
+    @Published private(set) var fix: FixState? = nil
+    /// Said under the button when Fix it for me found nothing it could change.
+    @Published private(set) var fixNote: String? = nil
+    /// Go up when the fix is made or undone, so the screen scrolls to the fixed card or back to the reading.
+    @Published private(set) var fixedCount = 0
+    @Published private(set) var unfixedCount = 0
 
     var canvasSize: CGSize = .zero
     private var actions: [Bool] = []   // true for a label, false for a stroke, in the order made
@@ -84,6 +102,7 @@ final class BoardModel: ObservableObject {
     // MARK: the circuit
 
     private func setCircuit(_ c: Circuit, source s: SourceInfo?, keepStep: Bool = false) {
+        if s?.fixed != true { dropFix() }
         var c = c
         chooseLoopValue(&c)
         net = nil; netVerdict = nil; netPlan = nil; netStepTexts = []; selectedPart = nil
@@ -95,6 +114,8 @@ final class BoardModel: ObservableObject {
 
     /// Any circuit: the netlist path.
     private func setNet(_ n: Netlist, source s: SourceInfo?, keepStep: Bool = false) {
+        if s?.fixed != true { dropFix() }
+        fixNote = nil
         var n = n
         chooseNetValues(&n)
         let v = analyse(n), p = placeNet(n)
@@ -162,6 +183,40 @@ final class BoardModel: ObservableObject {
         fix.apply(&c)
         var s = source; s?.edited = true
         setCircuit(c, source: s, keepStep: true)
+    }
+
+    // MARK: Fix it for me
+
+    /// Applies every fix plain code can make (Fix.swift), and shows the drawing beside the fixed circuit.
+    /// No model takes part. The board and steps then use the fixed circuit.
+    func fixNow() {
+        guard let n = net, fix == nil, !reading else { return }
+        let res = fixAll(n)
+        guard !res.changes.isEmpty else { fixNote = "Nothing here that code can fix on its own."; return }
+        // The cloud check waiting for the pen to rest would read the drawing again and put the old
+        // circuit back; the person has asked for the fixed one, so it does not run.
+        checkTask?.cancel()
+        fix = FixState(orig: n, src: source, res: res, drawing: ownDrawing())
+        showAll = false
+        var s = source; s?.fixed = true
+        setNet(res.net, source: s)
+        fixedCount += 1
+    }
+
+    /// "Back to my drawing": the reading as it was, and its verdict.
+    func unfix() {
+        guard let f = fix else { return }
+        dropFix()
+        setNet(f.orig, source: f.src)
+        unfixedCount += 1
+    }
+
+    private func dropFix() { if fix != nil { fix = nil } }
+
+    /// The person's own drawing: the sketch on the paper, or the photo.
+    private func ownDrawing() -> UIImage? {
+        if mode == .draw && !blank { return exportSketch(ruled: false).map { UIImage(cgImage: $0) } }
+        return photo
     }
 
     func go(_ i: Int) { step = max(0, min(stepCount - 1, i)) }
@@ -306,7 +361,7 @@ final class BoardModel: ObservableObject {
         if live && v != version { strip = "Read \(place), but you kept drawing. Reading again."; return }
         var r = r
         if r.net != nil { chooseNetValues(&r.net!) } // the same value the screen chose, so a blank read twice compares equal
-        let changed = r.net.map { $0 != net } ?? (net != nil || !sameCircuit(r.circuit, circuit))
+        let changed = fix != nil || (r.net.map { $0 != net } ?? (net != nil || !sameCircuit(r.circuit, circuit)))
         let info = SourceInfo(source: r.source, model: r.model, seconds: r.seconds, escalated: r.escalated, live: live)
         if changed { if let n = r.net { setNet(n, source: info) } else { setCircuit(r.circuit, source: info) } } else { source = info }
         var t: String
@@ -421,8 +476,10 @@ final class BoardModel: ObservableObject {
     /// Debug builds only: loads one of the saved gemini-3.8-flash answers in tests/fixtures/cloud-netlists.json
     /// without a cloud call, for screenshots. Launch with -PTBFixture pi-led-servo (or arduino-motor,
     /// 555-flasher), or -PTBNet '<netlist JSON>'; -PTBStep 3 opens that step, -PTBShowAll YES shows the
-    /// finished board, -PTBEdit 2 opens the editor on part 2, and -PTBScroll read, check or board
-    /// scrolls to that card. Returns whether a netlist was loaded.
+    /// finished board, -PTBEdit 2 opens the editor on part 2, and -PTBScroll read, check, fix or board
+    /// scrolls to that card. -PTBPhotoPath <file> shows that picture as the photo read, -PTBFix YES
+    /// taps Fix it for me, and -PTBZoom drawing or diagram opens that panel full screen.
+    /// Returns whether a netlist was loaded.
     @discardableResult
     func loadFixtureIfAsked() -> Bool {
         let d = UserDefaults.standard
@@ -441,11 +498,13 @@ final class BoardModel: ObservableObject {
         }
         guard let n = try? readNetlist(text) else { return false }
         mode = .photo
+        if let path = d.string(forKey: "PTBPhotoPath"), let ui = UIImage(contentsOfFile: path) { photo = ui }
         let info = SourceInfo(source: .cloud, model: HybridReader.hardModel, seconds: 0, saved: true)
         if let c = toChain(n) { setCircuit(c, source: info) } else { setNet(n, source: info) }
         if d.object(forKey: "PTBStep") != nil { go(d.integer(forKey: "PTBStep") - 1) }
         showAll = d.bool(forKey: "PTBShowAll")
         if d.object(forKey: "PTBEdit") != nil { selectedPart = d.integer(forKey: "PTBEdit") }
+        if d.bool(forKey: "PTBFix") { fixNow() }
         return true
     }
     #endif

@@ -154,6 +154,11 @@ struct NetVerdictCard: View {
     var live: String? = nil
     /// Turns a part round by its id: "Turn it round" on a backwards LED, diode or electrolytic capacitor.
     var flip: (String) -> Void = { _ in }
+    /// Fix it for me: offered when a stop or warning carries a fix and the reading is not already fixed.
+    var offerFix = false
+    var fixBusy = false
+    var fixNote: String? = nil
+    var fixAll: () -> Void = {}
 
     var body: some View {
         let c = levelColours(v.level)
@@ -201,6 +206,7 @@ struct NetVerdictCard: View {
                     }
                 }
             }
+            if offerFix && canFix(v) { FixAllRow(busy: fixBusy, note: fixNote, action: fixAll) }
             ForEach(v.notes, id: \.self) { Text($0).font(.subheadline) }
             if !v.cannot.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {

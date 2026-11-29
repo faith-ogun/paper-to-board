@@ -8,6 +8,22 @@ struct Finding: Sendable {
     let level: Level; let title: String; let detail: String; let parts: [String]
     /// A part drawn the wrong way round: the screen offers to turn it round.
     var flip: String? = nil
+    /// The change that puts this right, when plain code can make it safely (see Fix.swift).
+    var fix: NetFix? = nil
+}
+
+/// One pin of a part a fix adds: its own pin, and a pin already in the circuit it is wired to.
+struct FixPin: Hashable, Sendable { let own: String; let ref: String }
+
+/// One change to a netlist, as src/engine/analyse.ts's NetFix. `series` puts a new resistor between a
+/// pin and the wire it is on; `add` puts a new part between existing wires; `value` changes a
+/// resistor; `join` wires two pins together.
+enum NetFix: Hashable, Sendable {
+    case flip(id: String)
+    case series(at: String, ohms: Double)
+    case add(kind: NetKind, value: String, ohms: Double? = nil, pins: [FixPin], across: String? = nil)
+    case value(id: String, ohms: Double)
+    case join(a: String, b: String)
 }
 
 struct NetVerdict {
@@ -42,9 +58,30 @@ func analyse(_ n: Netlist) -> NetVerdict {
     let boardParts = n.parts.filter { $0.kind == .board }
     let bats = n.parts.filter { $0.kind == .battery }
     func add(_ level: Level, _ title: String, _ detail: String, _ parts: String...) { f.append(Finding(level: level, title: title, detail: detail, parts: parts)) }
+    func fixIt(_ fix: NetFix) { f[f.count - 1].fix = fix }
     func boardPinOf(_ b: NetPart, _ pin: String) -> BoardPin { boardPin(b.board ?? .other, pin) }
     func boardNets(_ b: NetPart, _ role: PinRole) -> [Int] {
         n.nets.indices.filter { i in n.nets[i].contains { partOf($0) == b.id && boardPinOf(b, pinOf($0)).role == role } }
+    }
+    /// The board's GND pin as wired, or its plain GND pin when none is wired.
+    func gndRef(_ b: NetPart) -> String {
+        let g = boardNets(b, .gnd)
+        guard let first = g.first else { return b.id + ".GND" }
+        return n.nets[first].first { partOf($0) == b.id } ?? n.nets[first][0]
+    }
+    /// The one resistor wired in series with a two-legged part: it shares a wire with nothing else.
+    func seriesR(_ p: NetPart) -> NetPart? {
+        for pin in p.kind.info.pins ?? [] {
+            let k = net(p, pin)
+            if k < 0 || n.nets[k].count != 2 { continue }
+            if let other = byId[partOf(n.nets[k].first { partOf($0) != p.id } ?? "")], other.kind == .resistor, (other.ohms ?? 0) > 0 { return other }
+        }
+        return nil
+    }
+    func resize(_ d: NetPart, _ I: Double) {
+        guard let r = seriesR(d) else { return }
+        let want = nextE12(max(10, abs(I) * r.ohms! / targetAmps))
+        if want != r.ohms { fixIt(.value(id: r.id, ohms: want)) }
     }
     func onAnyNet(_ id: String) -> Bool { n.nets.contains { w in w.contains { partOf($0) == id } } }
 
@@ -95,7 +132,10 @@ func analyse(_ n: Netlist) -> NetVerdict {
         }
         if p.kind == .timer555 {
             if loose.contains("1") || loose.contains("8") { add(.stop, "The 555 has no power", "Pin 8 goes to + and pin 1 to −. Without both, the chip does nothing.", p.id) }
-            if loose.contains("4") { add(.warn, "The 555's pin 4 (reset) is not connected", "Tie pin 4 to + or the chip may not run.", p.id) }
+            if loose.contains("4") {
+                add(.warn, "The 555's pin 4 (reset) is not connected", "Tie pin 4 to + or the chip may not run.", p.id)
+                if !loose.contains("8") { fixIt(.join(a: p.id + ".4", b: p.id + ".8")) }
+            }
             if loose.contains("5") { notes.append("The 555's pin 5 is not connected. That is usual; some designs add a 10 nF capacitor from pin 5 to − for steadier timing.") }
             continue
         }
@@ -124,14 +164,16 @@ func analyse(_ n: Netlist) -> NetVerdict {
         if s.on.contains(d.id) {
             if I > 0.03 {
                 let direct = s.fixed.contains(a) && s.fixed.contains(k)
+                let pick = nextE12(max(10, (s.volts[a] - s.volts[k] - vf) / targetAmps))
                 add(.stop, direct ? partName(d) + " has no resistor" : "Too much current through " + partName(d) + ": " + mA(I),
-                    direct ? "It sits straight across the supply. An LED cannot limit its own current, so it takes far more than the 20 mA it is made for and burns out. Put a resistor in series, about " + fmtOhms(nextE12(max(10, (s.volts[a] - s.volts[k] - vf) / targetAmps))) + "."
+                    direct ? "It sits straight across the supply. An LED cannot limit its own current, so it takes far more than the 20 mA it is made for and burns out. Put a resistor in series, about " + fmtOhms(pick) + "."
                         : "LEDs are made for about 20 mA. At " + mA(I) + " it overheats and fails. A bigger resistor in series with it fixes this.", d.id)
-            } else if I > 0.0205 { add(.warn, partName(d) + " runs a little over 20 mA (" + mA(I) + ")", "It will work, but runs hot and will not last as long. A slightly bigger resistor fixes it.", d.id) }
-            else if I < 0.001 { add(.warn, partName(d) + " will be very dim (" + mA(I) + ")", "Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.", d.id) }
+                if direct { fixIt(.series(at: d.id + ".A", ohms: pick)) } else { resize(d, I) }
+            } else if I > 0.0205 { add(.warn, partName(d) + " runs a little over 20 mA (" + mA(I) + ")", "It will work, but runs hot and will not last as long. A slightly bigger resistor fixes it.", d.id); resize(d, I) }
+            else if I < 0.001 { add(.warn, partName(d) + " will be very dim (" + mA(I) + ")", "Under 1 mA an LED barely glows. A smaller resistor gives normal brightness.", d.id); resize(d, I) }
         } else if s.volts[k] - s.volts[a] > 0.5 {
             add(.stop, partName(d) + " is the wrong way round", "An LED only lets current through one way, so it will not light. Its long leg (the flat side of the triangle) should face the + side.", d.id)
-            f[f.count - 1].flip = d.id
+            f[f.count - 1].flip = d.id; fixIt(.flip(id: d.id))
         } else if s.fixed.count > 1 {
             add(.warn, partName(d) + " will not light", "There is not enough voltage across it: it needs about " + fmtV(vf) + ".", d.id)
         }
@@ -145,7 +187,7 @@ func analyse(_ n: Netlist) -> NetVerdict {
         guard s.volts.indices.contains(a), s.volts.indices.contains(k) else { continue }
         if s.volts[k] - s.volts[a] > 0.5 && drawn < 1e-4 {
             add(.stop, partName(d) + " is the wrong way round", "A diode only lets current through one way, and this one points against it, so no current flows and nothing in the circuit works. Its triangle should point away from the + side. If you meant an LED, draw its two small arrows, or write LED beside it.", d.id)
-            f[f.count - 1].flip = d.id
+            f[f.count - 1].flip = d.id; fixIt(.flip(id: d.id))
         }
     }
     /* Two LEDs side by side sharing one resistor: the brighter one takes the current. */
@@ -174,7 +216,7 @@ func analyse(_ n: Netlist) -> NetVerdict {
         let across = s.volts[a] - s.volts[b]
         if c.kind == .ecap && certain && across < -0.5 {
             add(.stop, partName(c) + " is the wrong way round", "An electrolytic capacitor must have its + leg on the higher voltage. Backwards, it can swell or burst. The stripe on its side marks the − leg.", c.id)
-            f[f.count - 1].flip = c.id
+            f[f.count - 1].flip = c.id; fixIt(.flip(id: c.id))
         }
         let peak = certain ? abs(across) : ([n.volts] + bats.map { $0.volts ?? 0 }).max()!
         if let rated = c.volts, rated != 0, !rated.isNaN, peak > rated {
@@ -213,6 +255,7 @@ func analyse(_ n: Netlist) -> NetVerdict {
                 if let btn = others.first(where: { $0.p.kind == .button || $0.p.kind == .toggle }), !others.contains(where: { $0.p.kind == .resistor || $0.p.kind == .pot }) {
                     add(.warn, label + " floats while " + partName(btn.p) + " is up",
                         "An input pin that is connected to nothing reads random values. Add a 10 kΩ resistor from the pin to GND (or to " + (info.logic == 5 ? "5V" : "3V3") + "), or turn on the board's internal pull-up in your code.", b.id, btn.p.id)
+                    if !gndNets.contains(ni) { fixIt(.add(kind: .resistor, value: "10 kΩ", ohms: 10000, pins: [FixPin(own: "1", ref: r), FixPin(own: "2", ref: gndRef(b))])) }
                 }
                 // Current drawn from an output pin.
                 if s.outputs.contains(r), let I = s.sourceAmp(r), abs(I) > info.pinMaxA {
@@ -227,9 +270,13 @@ func analyse(_ n: Netlist) -> NetVerdict {
             let sharesSomething = onAnyNet(b.id) && m >= 0
             if sharesSomething && !gndNets.isEmpty && !gndNets.contains(m) {
                 add(.warn, "The battery's − and the " + info.name + "'s GND are not joined", "With two supplies, the grounds must be wired together, or signals between them have nothing to measure against.", bat.id, b.id)
+                fixIt(.join(a: bat.id + ".-", b: gndRef(b)))
             }
         }
-        if gndNets.isEmpty && onAnyNet(b.id) { add(.warn, "The " + info.name + "'s GND is not connected", "Every circuit a board drives needs a wire back to one of its GND pins.", b.id) }
+        if gndNets.isEmpty && onAnyNet(b.id) {
+            add(.warn, "The " + info.name + "'s GND is not connected", "Every circuit a board drives needs a wire back to one of its GND pins.", b.id)
+            if bats.count == 1 { fixIt(.join(a: b.id + ".GND", b: bats[0].id + ".-")) }
+        }
     }
 
     /* Servos */
@@ -243,6 +290,7 @@ func analyse(_ n: Netlist) -> NetVerdict {
         }
         if sig >= 0 && g >= 0, let driver = netParts(sig).first(where: { $0.p.kind == .board }), !boardNets(driver.p, .gnd).contains(g) {
             add(.stop, "The servo's ground is not joined to the " + driver.p.boardInfo.name + "'s GND", "The signal wire needs a shared ground to mean anything. Wire the servo's brown or black wire to a GND pin as well as to its supply's −.", sv.id, driver.p.id)
+            fixIt(.join(a: sv.id + ".G", b: gndRef(driver.p)))
         }
     }
 
@@ -258,8 +306,12 @@ func analyse(_ n: Netlist) -> NetVerdict {
         let hasR = here.contains { $0.p.kind == .resistor || $0.p.kind == .pot }
         if bipolar && !hasR && s.fixed.contains(ctl) {
             add(.stop, partName(q) + " needs a base resistor", "The base is wired straight to a supply or a pin. It would draw as much current as it can and burn out the transistor or the pin. Put about 1 kΩ between the pin and the base.", q.id)
+            fixIt(.series(at: q.id + ".B", ohms: 1000))
         }
-        if !bipolar && !hasR { add(.warn, partName(q) + ": no pull-down on the gate", "A MOSFET gate that floats can switch on by itself while the board starts up. Add a 10 kΩ resistor from the gate to the source.", q.id) }
+        if !bipolar && !hasR {
+            add(.warn, partName(q) + ": no pull-down on the gate", "A MOSFET gate that floats can switch on by itself while the board starts up. Add a 10 kΩ resistor from the gate to the source.", q.id)
+            fixIt(.add(kind: .resistor, value: "10 kΩ", ohms: 10000, pins: [FixPin(own: "1", ref: q.id + ".G"), FixPin(own: "2", ref: q.id + ".S")]))
+        }
         // A motor or relay switched by a transistor needs a diode across it.
         let loadNet = net(q, bipolar ? "C" : "D")
         for ld in netParts(loadNet) where ld.p.kind == .motor || ld.p.kind == .relay {
@@ -267,6 +319,13 @@ func analyse(_ n: Netlist) -> NetVerdict {
             let guarded = n.parts.contains { $0.kind == .diode && ends.contains(net($0, "A")) && ends.contains(net($0, "K")) }
             if !guarded {
                 add(.warn, partName(ld.p) + " has no diode across it", "When the transistor switches it off, the coil kicks back a voltage spike that can kill the transistor. Put a diode such as a 1N4007 across it, its stripe towards +.", ld.p.id, q.id)
+                // The end on the transistor is the − end when the transistor sits below the load (NPN, N-channel), the + end above it.
+                let pins = (ld.p.kind.info.pins ?? n.nets.flatMap { $0 }.filter { partOf($0) == ld.p.id }.map(pinOf)).filter { net(ld.p, $0) >= 0 }
+                if let atQ = pins.first(where: { net(ld.p, $0) == loadNet }), let far = pins.first(where: { net(ld.p, $0) != loadNet }) {
+                    let low = q.kind == .npn || q.kind == .nmos
+                    let (aPin, kPin) = low ? (atQ, far) : (far, atQ)
+                    fixIt(.add(kind: .diode, value: "1N4007", pins: [FixPin(own: "A", ref: ld.p.id + "." + aPin), FixPin(own: "K", ref: ld.p.id + "." + kPin)], across: ld.p.id))
+                }
             }
         }
     }

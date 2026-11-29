@@ -18,10 +18,15 @@ struct RootView: View {
                         }
                         .pickerStyle(.segmented)
                         if model.mode == .draw { SketchCard(model: model) } else { PhotoCard(model: model) }
+                        // Fix it for me: the drawing beside the fixed circuit, at the top of the results.
+                        if let fix = model.fix, let net = model.net, let v = model.netVerdict {
+                            FixCard(fix: fix, net: net, verdict: v) { model.unfix() }.id("fix")
+                        }
                         ReadCard(model: model).id("read")
                         // Any circuit beyond one plain loop has its own check, board and steps.
                         if let net = model.net, let v = model.netVerdict, let plan = model.netPlan {
-                            NetVerdictCard(v: v, live: model.liveLabel(v.level)) { model.flip($0) }.id("check")
+                            NetVerdictCard(v: v, live: model.liveLabel(v.level), flip: { model.flip($0) },
+                                           offerFix: model.fix == nil, fixBusy: model.reading, fixNote: model.fixNote, fixAll: { model.fixNow() }).id("check")
                             NetBuildCard(model: model, net: net, plan: plan, level: v.level).id("board")
                             // A new identity after the bin, so the parts ticks start again.
                             PartsCard(rows: netPartsList(net)).id(model.fresh)
@@ -39,6 +44,12 @@ struct RootView: View {
                     .padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: model.fixedCount) { _, _ in
+                    withAnimation(.easeOut(duration: 0.35)) { scroller.scrollTo("fix", anchor: .top) }
+                }
+                .onChange(of: model.unfixedCount) { _, _ in
+                    withAnimation(.easeOut(duration: 0.35)) { scroller.scrollTo("read", anchor: .top) }
+                }
                 #if DEBUG
                 .task {
                     // Debug builds only: a saved cloud answer, without a cloud call, for screenshots.
@@ -220,7 +231,8 @@ struct PhotoCard: View {
                     }
                 }
             }
-            if let photo = model.photo {
+            // While Fix it for me shows this photo beside the fixed circuit, it moves there (as the web hides its sheet).
+            if let photo = model.photo, model.fix?.drawing !== photo {
                 Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 260)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(alignment: .top) { if model.reading { LinearGradient(colors: [.clear, Ink.biro, .clear], startPoint: .leading, endPoint: .trailing).frame(height: 4) } }
@@ -294,9 +306,10 @@ struct ReadCard: View {
         let s = model.source
         let text: String = {
             guard let s else { return "Nothing read yet" }
-            if s.saved { return "A saved answer from Gemini in the cloud (\(s.model)), loaded for testing" + (s.edited ? " · fixed by you" : "") }
+            let byCode = s.fixed ? " · fixed by code" : ""
+            if s.saved { return "A saved answer from Gemini in the cloud (\(s.model)), loaded for testing" + (s.edited ? " · fixed by you" : "") + byCode }
             let base = s.source == .device ? "Read on this iPhone by Apple's on-device model in " + num(s.seconds, 1) + " s" : "Read by Gemini in the cloud (\(s.model)) in " + num(s.seconds, 1) + " s"
-            return base + (s.edited ? " · fixed by you" : "")
+            return base + (s.edited ? " · fixed by you" : "") + byCode
         }()
         return HStack(spacing: 7) {
             Circle().fill(s == nil ? Ink.line : (s!.source == .device ? Ink.biro : Ink.cloud)).frame(width: 9, height: 9)
